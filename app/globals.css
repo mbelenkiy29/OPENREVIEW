@@ -5715,6 +5715,33 @@ input.switch:checked::before {
   color: var(--muted);
   font-size: 13px;
 }
+/* Organization Settings → CI Cost: repository rows whose sentences carry inline figures, and the spend guard form. */
+.ci-cost-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ci-cost-list > li {
+  align-items: flex-start;
+}
+.ci-cost-list > li > form {
+  flex: none;
+}
+.ci-cost-list :is(p, details) strong {
+  display: inline;
+  font-size: inherit;
+}
+.ci-guard {
+  display: grid;
+  gap: 14px;
+}
+.ci-guard > button {
+  justify-self: start;
+}
+.ci-guard fieldset {
+  display: grid;
+  gap: 8px;
+}
 /* Option card: icon tile, title, description, a control, and optional checkboxes below a hairline. */
 .option-card {
   display: grid;

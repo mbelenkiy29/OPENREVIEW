@@ -54,14 +54,14 @@ export async function SpendGuardPanel({ token, organizationId }: { token: string
       {check.problems.length > 0 && <> {check.problems.map((p) => `${p.repository} ${p.name} ${p.problem}`).join("; ")}.</>}
       {check.repositories.some((r) => r.error) && <> Not read: {check.repositories.filter((r) => r.error).map((r) => `${r.fullName} (${r.error})`).join("; ")}.</>}</p>}
     {check?.notes && check.notes.length > 0 && <ul className="muted">{check.notes.map((n) => <li key={n}>{n}</li>)}</ul>}
-    <form action={saveCiSpendGuard} className="stack">
+    <form action={saveCiSpendGuard} className="stack ci-guard">
       <input type="hidden" name="organizationId" value={organizationId} />
       <label>Monthly budget (USD)<input type="number" name="monthlyBudget" min="1" max="1000000" step="1" defaultValue={guard?.monthlyBudget ?? ""} placeholder="No budget" /></label>
-      <label className="checkbox"><input type="checkbox" name="dailySummary" defaultChecked={guard?.dailySummary ?? false} /> Send a daily spend summary</label>
+      <label className="check"><input type="checkbox" name="dailySummary" defaultChecked={guard?.dailySummary ?? false} /> Send a daily spend summary</label>
       <label>Slack channel<select name="channelId" defaultValue={guard?.channelId ?? ""}><option value="">Email only</option>{channels.map((c) => <option key={c._id} value={c._id}>{c.channelId}</option>)}</select></label>
       <fieldset><legend>Critical workflows</legend>
         {workflows.length === 0 ? <p className="muted">Run an audit first to choose from each repository&apos;s workflows.</p>
-          : workflows.map((w) => <label key={`${w.repositoryId}|${w.path}`} className="checkbox"><input type="checkbox" name="critical" value={`${w.repositoryId}|${w.path}`} defaultChecked={critical.has(`${w.repositoryId}|${w.path}`)} /> {w.fullName}: {w.name} <span className="muted">({w.path})</span></label>)}
+          : workflows.map((w) => <label key={`${w.repositoryId}|${w.path}`} className="check repository-choice"><input type="checkbox" name="critical" value={`${w.repositoryId}|${w.path}`} defaultChecked={critical.has(`${w.repositoryId}|${w.path}`)} /><span>{w.fullName}: {w.name} <span className="muted">({w.path})</span></span></label>)}
       </fieldset>
       <button className="button primary" type="submit">Save spend guard</button>
     </form>
