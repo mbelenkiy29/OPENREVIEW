@@ -9,6 +9,8 @@ import type { CiAudit } from "../src/ci-audit";
 // Spend guard v1 (Organization Settings → CI Cost, behind CI_COST_ENABLED): a monthly GitHub Actions budget,
 // the workflows that must keep running, and where alerts go. convex/ciSpendGuardJobs.ts checks once a day.
 const maxRepositories = 20;
+// A workflow file under .github/workflows: any name GitHub allows, but no "..", control characters or excess length.
+const workflowPath = (path: string) => path.startsWith(".github/workflows/") && path.length <= 300 && !path.split("/").includes("..") && !/[\u0000-\u001f\u007f]/.test(path) && path.length > ".github/workflows/".length;
 const criticalValidator = v.object({ repositoryId: v.id("repositories"), path: v.string() });
 
 export const guard = query({
@@ -45,7 +47,7 @@ export const save = mutation({
     if (new Set(a.critical.map((c) => c.repositoryId)).size > maxRepositories) throw new Error(`Critical workflows can be in at most ${maxRepositories} repositories, the most the daily check reads`);
     for (const c of a.critical) {
       const repo = await ctx.db.get(c.repositoryId);
-      if (!repo || repo.organizationId !== a.organizationId || !/^\.github\/workflows\/[\w./-]{1,200}$/.test(c.path)) throw new Error("Critical workflow not found in this workspace");
+      if (!repo || repo.organizationId !== a.organizationId || !workflowPath(c.path)) throw new Error("Critical workflow not found in this workspace");
     }
     if (a.channelId) { const channel = await ctx.db.get(a.channelId); if (!channel || channel.organizationId !== a.organizationId) throw new Error("Slack channel not found in this workspace"); }
     const existing = await ctx.db.query("ciSpendGuards").withIndex("by_org", (q) => q.eq("organizationId", a.organizationId)).unique();
@@ -56,7 +58,14 @@ export const save = mutation({
   },
 });
 
-export const all = internalQuery({ args: {}, handler: async (ctx) => (await ctx.db.query("ciSpendGuards").take(1000)).map((g) => g._id) });
+// One page of guard ids; the daily sweep reads every page.
+export const all = internalQuery({
+  args: { cursor: v.union(v.string(), v.null()) },
+  handler: async (ctx, a) => {
+    const page = await ctx.db.query("ciSpendGuards").paginate({ numItems: 500, cursor: a.cursor });
+    return { ids: page.page.map((g) => g._id), cursor: page.isDone ? null : page.continueCursor };
+  },
+});
 
 // What one daily check needs: the workspace's GitHub App repositories, its critical workflows by name,
 // the admins with verified email, and the Slack channel to post to.

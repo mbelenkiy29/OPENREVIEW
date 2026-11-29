@@ -19,9 +19,13 @@ export const sweep = internalAction({
   args: {},
   handler: async (ctx): Promise<number> => {
     if (!ciCostEnabled()) return 0;
-    const guards: Id<"ciSpendGuards">[] = await ctx.runQuery(internal.ciSpendGuards.all, {});
-    for (const [i, guardId] of guards.entries()) await ctx.scheduler.runAfter(i * 20000, internal.ciSpendGuardJobs.check, { guardId });
-    return guards.length;
+    let cursor: string | null = null, count = 0;
+    do {
+      const page: { ids: Id<"ciSpendGuards">[]; cursor: string | null } = await ctx.runQuery(internal.ciSpendGuards.all, { cursor });
+      for (const guardId of page.ids) await ctx.scheduler.runAfter(count++ * 20000, internal.ciSpendGuardJobs.check, { guardId });
+      cursor = page.cursor;
+    } while (cursor);
+    return count;
   },
 });
 

@@ -30,6 +30,9 @@ test("saving a spend guard is admin-only, behind the flag, and validated", async
   await expect(save(outsider.token)).rejects.toThrow();
   await expect(save(admin.token, { monthlyBudget: -5 })).rejects.toThrow(/monthly budget/);
   await expect(save(admin.token, { critical: [{ repositoryId, path: "../../etc/passwd" }] })).rejects.toThrow(/not found/);
+  await expect(save(admin.token, { critical: [{ repositoryId, path: ".github/workflows/../secrets.yml" }] })).rejects.toThrow(/not found/);
+  // Workflow file names may hold spaces and non-English letters.
+  await save(admin.token, { critical: [{ repositoryId, path: ".github/workflows/nightly backup é.yml" }] });
   await save(admin.token);
   await save(admin.token, { monthlyBudget: 200 });
   const rows = await t.run((ctx) => ctx.db.query("ciSpendGuards").collect());
