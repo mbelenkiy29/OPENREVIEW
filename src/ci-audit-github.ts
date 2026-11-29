@@ -171,11 +171,12 @@ export async function fetchActionsHistory(options: Options): Promise<ActionsHist
       for (let page = 1; page <= 5; page++) {
         if (page > 1 && !budgetLeft()) break;
         let result: { total_count: number; jobs: RawJob[] } | undefined;
-        if (!await beforeDeadline(async () => { result = await get(`/repos/${repository}/actions/runs/${run.id}/jobs?per_page=100&page=${page}`, true); })) { if (list.length) incomplete++; return; }
+        if (!await beforeDeadline(async () => { result = await get(`/repos/${repository}/actions/runs/${run.id}/jobs?filter=all&per_page=100&page=${page}`, true); })) { if (list.length) incomplete++; return; }
         if (!result) break;
         list.push(...result.jobs.map((j) => toJob(run.id, j)));
         if (list.length >= result.total_count || result.jobs.length < 100) { complete = true; break; }
       }
+      // filter=all includes earlier attempts, so re-run jobs count toward the run's minutes.
       // Only a run's full job list is a measurement; a partial one would understate it and every run estimated from it.
       if (complete) jobs[run.id] = list;
       else if (list.length) incomplete++;
