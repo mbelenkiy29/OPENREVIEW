@@ -72,17 +72,36 @@ export type WorkflowHints = {
   cancelsInProgress: boolean;
   /** cancel-in-progress is an expression, so whether it applies to a given run is unknown. */
   cancelsConditionally: boolean;
+  /** cancel-in-progress is set only on some jobs, not on the workflow's top-level concurrency. */
+  cancelsSomeJobs: boolean;
   pathFilters: boolean;
   draftGuard: boolean;
 };
 // Light text checks on a workflow file (no YAML parser): enough to tell which fixes are already in place.
-export function workflowHints(yaml: string): WorkflowHints {
+// A line's comment: "#" at the start or after whitespace (a "#" inside a value such as a URL fragment stays).
+const stripComments = (yaml: string) => yaml.split("\n").map((line) => line.replace(/(^|\s)#.*$/, "")).join("\n");
+
+// The workflow's own (top-level) concurrency block: an inline map, or the indented lines under it.
+function topLevelConcurrency(yaml: string) {
+  const lines = yaml.split("\n"), start = lines.findIndex((l) => /^concurrency\s*:/.test(l));
+  if (start < 0) return "";
+  const block = [lines[start]];
+  for (const line of lines.slice(start + 1)) { if (line.trim() && !/^\s/.test(line)) break; block.push(line); }
+  return block.join("\n");
+}
+
+const cancelTrue = /cancel-in-progress\s*:\s*true\b/, cancelExpression = /cancel-in-progress\s*:\s*\$\{\{/;
+
+export function workflowHints(raw: string): WorkflowHints {
+  const yaml = stripComments(raw), workflowWide = topLevelConcurrency(yaml);
+  const cancelsInProgress = cancelTrue.test(workflowWide), cancelsConditionally = !cancelsInProgress && cancelExpression.test(workflowWide);
   return {
     pullRequest: /(^|[\s[,{])pull_request(_target)?\b/m.test(yaml),
     scheduled: /^\s*schedule\s*:/m.test(yaml),
     concurrency: /^\s*concurrency\s*:/m.test(yaml),
-    cancelsInProgress: /cancel-in-progress\s*:\s*true\b/.test(yaml),
-    cancelsConditionally: /cancel-in-progress\s*:\s*\$\{\{/.test(yaml),
+    cancelsInProgress,
+    cancelsConditionally,
+    cancelsSomeJobs: !cancelsInProgress && !cancelsConditionally && (cancelTrue.test(yaml) || cancelExpression.test(yaml)),
     pathFilters: /^\s*paths(-ignore)?\s*:/m.test(yaml),
     draftGuard: /draft\s*==\s*false|!\s*github\.event\.pull_request\.draft|draft\s*!=\s*true/.test(yaml),
   };
@@ -262,6 +281,8 @@ export function auditActions(history: ActionsHistory, options: { rates?: Partial
       else if (w.hints?.scheduled && quiet !== undefined && quiet > 2) w.recommendations.push(`Scheduled, but its last run was ${Math.floor(quiet)} days ago. Check that it still runs.`);
     } else if (w.supersededMinutes > 0 && w.hints?.cancelsConditionally && !w.hints.cancelsInProgress) {
       w.recommendations.push(`\`cancel-in-progress\` is set by an expression: check that it is true for these runs. About ${Math.round(w.supersededMinutes * scale)} minutes a month were spent after a newer run started.`);
+    } else if (w.supersededMinutes > 0 && w.hints?.cancelsSomeJobs) {
+      w.recommendations.push(`\`cancel-in-progress\` is set only on some jobs: set it on the workflow's top-level \`concurrency\` to save about ${Math.round(w.supersededMinutes * scale)} minutes a month.`);
     } else if (w.supersededMinutes > 0 && !w.hints?.cancelsInProgress) {
       w.recommendations.push(`Add \`concurrency\` with \`cancel-in-progress: true\`: saves about ${Math.round(w.supersededMinutes * scale)} minutes a month.`);
     }
