@@ -33,7 +33,7 @@ test("runner class and larger-runner multiplier come from labels", () => {
 
 test("workflow hints find concurrency, cancel-in-progress, path filters and draft guards", () => {
   const plain = workflowHints("on:\n  pull_request:\njobs:\n  test:\n    runs-on: ubuntu-latest\n");
-  assert.deepEqual(plain, { pullRequest: true, scheduled: false, concurrency: false, cancelsInProgress: false, cancelsConditionally: false, pathFilters: false, draftGuard: false });
+  assert.deepEqual(plain, { pullRequest: true, scheduled: false, concurrency: false, cancelsInProgress: false, cancelsConditionally: false, cancelsSomeJobs: false, pathFilters: false, draftGuard: false });
   const conditional = workflowHints("concurrency:\n  group: x\n  cancel-in-progress: ${{ github.event_name == 'push' }}\n");
   assert.equal(conditional.cancelsInProgress, false);
   assert.equal(conditional.cancelsConditionally, true);
@@ -211,6 +211,7 @@ test("fetchActionsHistory leaves out a run whose job pages were cut short", asyn
       return json({ total_count: day === "2026-11-26" ? 1 : 0, workflow_runs: day === "2026-11-26" ? [{ id: 7, workflow_id: 1, name: "CI", path: ".github/workflows/ci.yml", event: "push", head_branch: "main", head_sha: "a", status: "completed", conclusion: "success", created_at: "2026-11-26T10:00:00Z", run_started_at: "2026-11-26T10:00:00Z", updated_at: "2026-11-26T10:30:00Z" }] : [] });
     }
     if (u.pathname === "/repos/acme/app/actions/runs/7/jobs") {
+      assert.equal(u.searchParams.get("filter"), "all");
       remaining = 100; // the reserve is reached after the first page
       return json({ total_count: 150, jobs: Array.from({ length: 100 }, (_, i) => ({ name: `j${i}`, conclusion: "success", started_at: "2026-11-26T10:00:00Z", completed_at: "2026-11-26T10:01:00Z", labels: ["ubuntu-latest"] })) });
     }
@@ -220,4 +221,18 @@ test("fetchActionsHistory leaves out a run whose job pages were cut short", asyn
   assert.equal(result.runs.length, 1);
   assert.equal(result.jobs[7], undefined);
   assert.match(result.truncated?.join("\n") ?? "", /left out because not all of its jobs could be read/);
+});
+
+test("a commented-out or job-level cancel-in-progress does not count as workflow-wide", () => {
+  const commented = workflowHints("on: pull_request\nconcurrency:\n  group: x\n  # cancel-in-progress: true\n");
+  assert.equal(commented.cancelsInProgress, false);
+  assert.equal(commented.cancelsSomeJobs, false);
+  const jobLevel = workflowHints("on: pull_request\njobs:\n  test:\n    concurrency:\n      group: t\n      cancel-in-progress: true\n");
+  assert.equal(jobLevel.cancelsInProgress, false);
+  assert.equal(jobLevel.cancelsSomeJobs, true);
+  assert.equal(workflowHints("on: pull_request\nconcurrency: { group: x, cancel-in-progress: true }\n").cancelsInProgress, true);
+  const runs = [run(1, { start: 0, end: 20 }), run(2, { start: 5, end: 25 })];
+  const audit = auditActions(history(runs, { 1: [job(1, 0, 20)], 2: [job(2, 5, 25)] }, "on: pull_request\njobs:\n  test:\n    concurrency:\n      group: t\n      cancel-in-progress: true\n"));
+  assert.equal(audit.monthly.savingMinutes, 15);
+  assert.match(audit.workflows[0].recommendations.join("\n"), /only on some jobs/);
 });
