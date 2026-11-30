@@ -1,17 +1,23 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import {
   createIssueCommand,
   createLinearIssue,
   findingDashboardUrl,
+  findingExportRestricted,
   findingIssueBody,
   findingIssueMarker,
   findingIssueMarkerOf,
   findingIssueTitle,
+  findLinearIssue,
   githubIssueHosted,
   issueReplyBody,
   issuesWriteHelp,
   linearIssueFilingConfig,
+  linearIssueFilingEnabled,
+  linearIssueUncertain,
+  LinearIssueError,
 } from "../src/create-issue";
 import { Github } from "../src/github";
 
@@ -62,9 +68,27 @@ test("finding issue bodies quote evidence, pin links, and carry a fingerprint ma
 });
 
 test("Linear issue filing stays off unless the operator flag, key and team id are all set", () => {
+  const on = { LINEAR_ISSUE_FILING: "true", LINEAR_API_KEY: "lin_api_fixture_key", LINEAR_ISSUE_TEAM_ID: "11111111-1111-4111-8111-111111111111" };
   assert.equal(linearIssueFilingConfig({}), null);
   assert.equal(linearIssueFilingConfig({ LINEAR_ISSUE_FILING: "true", LINEAR_API_KEY: "lin_api_fixture_key", LINEAR_ISSUE_TEAM_ID: "not-a-uuid" }), null);
-  assert.ok(linearIssueFilingConfig({ LINEAR_ISSUE_FILING: "true", LINEAR_API_KEY: "lin_api_fixture_key", LINEAR_ISSUE_TEAM_ID: "11111111-1111-4111-8111-111111111111" }));
+  assert.equal(linearIssueFilingConfig(on)?.organizationIds, null);
+  assert.ok(linearIssueFilingEnabled("k57org", on));
+  assert.equal(linearIssueFilingEnabled("k57org", { ...on, LINEAR_ISSUE_ORGANIZATION_IDS: "k57org, k58other" }), true);
+  assert.equal(linearIssueFilingEnabled("k59no", { ...on, LINEAR_ISSUE_ORGANIZATION_IDS: "k57org, k58other" }), false);
+  assert.equal(linearIssueFilingEnabled("k57org", { ...on, LINEAR_ISSUE_ORGANIZATION_IDS: "not a valid id!!!" }), false);
+  assert.equal(findingExportRestricted({ repositoryId: "repo1", evidence: [{ filePath: "src/a.ts" }] }), false);
+  assert.equal(findingExportRestricted({ repositoryId: "repo1", evidence: [{ filePath: "context/repo2/secret.ts" }] }), true);
+  assert.equal(findingExportRestricted({ repositoryId: "repo1", evidence: [] }, { repositoryContext: { sources: [{ repositoryId: "repo2" }], clusters: [] } }), true);
+  assert.ok(linearIssueUncertain(Object.assign(new Error("The operation was aborted due to timeout"), { name: "TimeoutError" })));
+  assert.ok(linearIssueUncertain(new LinearIssueError("Linear API request failed (503)", 503)));
+  assert.equal(linearIssueUncertain(new LinearIssueError("Linear API request failed (401)", 401)), false);
+});
+
+test("the issue tracker select is labelled, not nested inside sr-only", () => {
+  const source = readFileSync("app/dashboard/create-issue-button.tsx", "utf8");
+  assert.match(source, /<label className="sr-only" htmlFor=\{`issue-target-\$\{findingId\}`\}>Issue tracker<\/label>/);
+  assert.match(source, /<select id=\{`issue-target-\$\{findingId\}`\} name="target"/);
+  assert.doesNotMatch(source, /<label className="sr-only"[^>]*>[^<]*<select/);
 });
 
 function fakeGithub(t: { mock: { method: (o: object, k: string, f: (...a: never[]) => unknown) => void } }, routes: (method: string, path: string, body: unknown) => Response | undefined) {
@@ -117,4 +141,15 @@ test("Linear issue create posts GraphQL and accepts only linear.app URLs", async
     return Response.json({ data: { issueCreate: { success: true, issue: { identifier: "ENG-42", url: "https://linear.app/acme/issue/ENG-42" } } } });
   });
   assert.deepEqual(await createLinearIssue({ apiKey: "lin_api_fixture_key", teamId: "11111111-1111-4111-8111-111111111111" }, { title: "[high] Totals", description: "body", severity: "high" }), { identifier: "ENG-42", url: "https://linear.app/acme/issue/ENG-42" });
+});
+
+test("Linear issue lookup reuses a matching fingerprint marker", async (t) => {
+  const marker = findingIssueMarker(finding.fingerprint);
+  t.mock.method(globalThis, "fetch", async (_input: string | URL, options: RequestInit = {}) => {
+    const body = JSON.parse(String(options.body));
+    assert.match(body.query, /OpenReviewIssueLookup/);
+    assert.equal(body.variables.filter.description.contains, marker);
+    return Response.json({ data: { issues: { nodes: [{ identifier: "ENG-42", url: "https://linear.app/acme/issue/ENG-42", description: "prior\n" + marker }] } } });
+  });
+  assert.deepEqual(await findLinearIssue({ apiKey: "lin_api_fixture_key", teamId: "11111111-1111-4111-8111-111111111111" }, finding.fingerprint), { identifier: "ENG-42", url: "https://linear.app/acme/issue/ENG-42" });
 });

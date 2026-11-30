@@ -10,8 +10,11 @@ import {
   findingDashboardUrl,
   findingIssueBody,
   findingIssueTitle,
+  findLinearIssue,
   issuesWriteHelp,
   linearIssueFilingConfig,
+  linearIssueFilingEnabled,
+  linearIssueUncertain,
   type FindingIssueDraft,
   type IssueTarget,
 } from "../src/create-issue";
@@ -52,19 +55,38 @@ export const run = internalAction({
     const finding = await ctx.runQuery(internal.findingIssues.finding, { findingId: a.findingId });
     if (!finding) return { skipped: "Finding not found" };
     const data = await ctx.runQuery(internal.repositories.data, { repositoryId: finding.repositoryId });
+    let userId = a.userId;
     try {
+      const gate = await ctx.runQuery(internal.findingIssues.assertExportable, { findingId: a.findingId, userId: a.userId, author: a.author });
+      userId = a.userId ?? gate.userId;
       if (a.target === "linear") {
         const config = linearIssueFilingConfig();
-        if (!config) throw new Error("Linear issue filing is not configured on this deployment.");
-        const created = await createLinearIssue(config, {
-          title: findingIssueTitle(finding),
-          description: findingIssueBody(draft(finding), {
-            dashboard: findingDashboardUrl(process.env.APP_URL, finding.reviewId),
-          }),
-          severity: finding.severity,
-        });
-        await ctx.runMutation(internal.findingIssues.complete, { findingId: finding._id, userId: a.userId, provider: "linear", url: created.url, identifier: created.identifier, reused: false });
-        return { url: created.url, identifier: created.identifier, provider: "linear", reused: false };
+        if (!config || !linearIssueFilingEnabled(finding.organizationId)) throw new Error("Linear issue filing is not configured on this deployment.");
+        const recovered = await findLinearIssue(config, finding.fingerprint);
+        if (recovered) {
+          await ctx.runMutation(internal.findingIssues.complete, { findingId: finding._id, userId, provider: "linear", url: recovered.url, identifier: recovered.identifier, reused: true });
+          return { url: recovered.url, identifier: recovered.identifier, provider: "linear", reused: true };
+        }
+        try {
+          const created = await createLinearIssue(config, {
+            title: findingIssueTitle(finding),
+            description: findingIssueBody(draft(finding), {
+              dashboard: findingDashboardUrl(process.env.APP_URL, finding.reviewId),
+            }),
+            severity: finding.severity,
+          });
+          await ctx.runMutation(internal.findingIssues.complete, { findingId: finding._id, userId, provider: "linear", url: created.url, identifier: created.identifier, reused: false });
+          return { url: created.url, identifier: created.identifier, provider: "linear", reused: false };
+        } catch (error) {
+          const found = await findLinearIssue(config, finding.fingerprint).catch(() => null);
+          if (found) {
+            await ctx.runMutation(internal.findingIssues.complete, { findingId: finding._id, userId, provider: "linear", url: found.url, identifier: found.identifier, reused: true });
+            return { url: found.url, identifier: found.identifier, provider: "linear", reused: true };
+          }
+          const detail = error instanceof Error ? error.message : "Could not open an issue";
+          await ctx.runMutation(internal.findingIssues.fail, { findingId: finding._id, userId, detail, keepPending: linearIssueUncertain(error) });
+          return { skipped: detail };
+        }
       }
       const scm = await provider(ctx, data.repo);
       const github = githubClient(scm);
@@ -76,11 +98,11 @@ export const run = internalAction({
         dashboard: findingDashboardUrl(process.env.APP_URL, finding.reviewId),
       });
       if ("skipped" in created) throw new Error(created.skipped);
-      await ctx.runMutation(internal.findingIssues.complete, { findingId: finding._id, userId: a.userId, provider: "github", url: created.url, identifier: created.identifier, reused: created.reused });
+      await ctx.runMutation(internal.findingIssues.complete, { findingId: finding._id, userId, provider: "github", url: created.url, identifier: created.identifier, reused: created.reused });
       return { url: created.url, identifier: created.identifier, provider: "github", reused: created.reused };
     } catch (error) {
       const detail = error instanceof Error ? error.message : "Could not open an issue";
-      await ctx.runMutation(internal.findingIssues.fail, { findingId: finding._id, userId: a.userId, detail });
+      await ctx.runMutation(internal.findingIssues.fail, { findingId: finding._id, userId, detail });
       return { skipped: detail.includes("Issues: Read and write") ? issuesWriteHelp : detail };
     }
   },

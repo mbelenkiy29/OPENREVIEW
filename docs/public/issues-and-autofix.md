@@ -28,9 +28,9 @@ The GitHub Issue uses the GitHub App's installation token in the pull request's 
 
 This needs the App's **Issues: Read and write** permission, accepted by the owner of the GitHub account. **Code Providers** shows which installations have it. Without that permission OpenReview does not open an issue and says so. GitHub.com and GitHub Enterprise repositories are supported; Gitea, GitLab and other hosts are not.
 
-Reply `@openreview create issue` (or `file issue` / `open issue`) in the finding's pull-request thread for the same action. Add `in linear` to target Linear when filing is configured; `in github` keeps GitHub.
+Reply `@openreview create issue` (or `file issue` / `open issue`) in the finding's pull-request thread for the same action. Add `in linear` to target Linear when filing is configured; `in github` keeps GitHub. If the finding cites another repository, only a signed-in workspace member with access to those repositories can file from the dashboard; a commenter who is not that member gets a skip instead of a ticket that would quote the other repository.
 
-Linear filing is off by default. A self-hosted or operator deployment can enable it with `LINEAR_ISSUE_FILING=true`, `LINEAR_API_KEY` and `LINEAR_ISSUE_TEAM_ID` on the Convex backend (see [Linear](../linear.md)). The hosted cloud does not turn this on unless those settings are present. This is not the read-only Linear OAuth connection used for requirements context.
+Linear filing is off by default. A self-hosted or operator deployment can enable it with `LINEAR_ISSUE_FILING=true`, `LINEAR_API_KEY` and `LINEAR_ISSUE_TEAM_ID` on the Convex backend (see [Linear](../linear.md)). Multi-workspace hosts should also set `LINEAR_ISSUE_ORGANIZATION_IDS` so only listed OpenReview workspaces can file into that Linear team. The hosted cloud does not turn this on unless those settings are present. This is not the read-only Linear OAuth connection used for requirements context.
 
 ## Autofix
 

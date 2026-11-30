@@ -4,7 +4,7 @@ import { SignJWT } from "jose";
 import schema from "../convex/schema";
 import { api, internal } from "../convex/_generated/api";
 import { Github } from "../src/github";
-import { issuesWriteHelp } from "../src/create-issue";
+import { findingIssueMarker, issuesWriteHelp, restrictedFindingExportHelp } from "../src/create-issue";
 const modules = import.meta.glob("../convex/**/*.ts");
 const secret = "issue-session-secret-at-least-32-characters";
 const head = "h".repeat(40);
@@ -15,6 +15,7 @@ beforeEach(() => {
   delete process.env.LINEAR_ISSUE_FILING;
   delete process.env.LINEAR_API_KEY;
   delete process.env.LINEAR_ISSUE_TEAM_ID;
+  delete process.env.LINEAR_ISSUE_ORGANIZATION_IDS;
 });
 afterEach(() => {
   vi.restoreAllMocks();
@@ -22,6 +23,7 @@ afterEach(() => {
   delete process.env.LINEAR_ISSUE_FILING;
   delete process.env.LINEAR_API_KEY;
   delete process.env.LINEAR_ISSUE_TEAM_ID;
+  delete process.env.LINEAR_ISSUE_ORGANIZATION_IDS;
 });
 
 async function setup(options: { permissions?: Record<string, string> } = {}) {
@@ -86,17 +88,92 @@ test("@openreview create issue in a finding thread replies with the GitHub issue
   expect(reply.mock.calls[0][2]).toContain("[#9](https://github.com/alice/fixes/issues/9)");
 });
 
+function mockLinear(handlers: { lookup?: () => { identifier: string; url: string; description: string }[]; create?: () => { identifier: string; url: string } | Promise<never> } = {}) {
+  return vi.spyOn(globalThis, "fetch").mockImplementation(async (_url, options) => {
+    const body = JSON.parse(String(options?.body));
+    if (String(body.query).includes("OpenReviewIssueLookup"))
+      return Response.json({ data: { issues: { nodes: handlers.lookup?.() ?? [] } } });
+    const created = handlers.create ? await handlers.create() : { identifier: "ENG-42", url: "https://linear.app/acme/issue/ENG-42" };
+    return Response.json({ data: { issueCreate: { success: true, issue: created } } });
+  });
+}
+
+function enableLinear() {
+  process.env.LINEAR_ISSUE_FILING = "true";
+  process.env.LINEAR_API_KEY = "lin_api_fixture_key";
+  process.env.LINEAR_ISSUE_TEAM_ID = "11111111-1111-4111-8111-111111111111";
+}
+
 test("Linear filing stays off until configured, then opens one Linear issue", async () => {
   const { t, token, findingId, organizationId, create } = await setup();
   expect((await t.query(api.dashboard.overview, { token, organizationId })).linearIssueFiling).toBe(false);
   await expect(t.action(api.findingIssueJobs.create, { token, findingId, target: "linear" })).rejects.toThrow(/Linear issue filing is not configured/);
   expect(create).not.toHaveBeenCalled();
-  process.env.LINEAR_ISSUE_FILING = "true";
-  process.env.LINEAR_API_KEY = "lin_api_fixture_key";
-  process.env.LINEAR_ISSUE_TEAM_ID = "11111111-1111-4111-8111-111111111111";
-  vi.spyOn(globalThis, "fetch").mockResolvedValue(Response.json({ data: { issueCreate: { success: true, issue: { identifier: "ENG-42", url: "https://linear.app/acme/issue/ENG-42" } } } }));
+  enableLinear();
+  mockLinear();
   const opened = await t.action(api.findingIssueJobs.create, { token, findingId, target: "linear" });
   expect(opened).toEqual({ url: "https://linear.app/acme/issue/ENG-42", identifier: "ENG-42", provider: "linear", reused: false });
   expect(create).not.toHaveBeenCalled();
   expect((await t.query(api.findings.get, { token, findingId })).filedIssue).toMatchObject({ provider: "linear", identifier: "ENG-42" });
+});
+
+test("Linear filing is hidden for workspaces outside the operator allowlist", async () => {
+  const { t, token, findingId, organizationId } = await setup();
+  enableLinear();
+  process.env.LINEAR_ISSUE_ORGANIZATION_IDS = "k57notthisorg";
+  expect((await t.query(api.dashboard.overview, { token, organizationId })).linearIssueFiling).toBe(false);
+  await expect(t.action(api.findingIssueJobs.create, { token, findingId, target: "linear" })).rejects.toThrow(/Linear issue filing is not configured/);
+});
+
+test("a Linear timeout reuses the fingerprint marker instead of opening a second ticket", async () => {
+  const { t, token, findingId } = await setup();
+  enableLinear();
+  let lookups = 0;
+  const timeout = Object.assign(new Error("The operation was aborted due to timeout"), { name: "TimeoutError" });
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (_url, options) => {
+    const body = JSON.parse(String(options?.body));
+    if (String(body.query).includes("OpenReviewIssueLookup")) {
+      lookups += 1;
+      if (lookups === 1) return Response.json({ data: { issues: { nodes: [] } } });
+      return Response.json({ data: { issues: { nodes: [{ identifier: "ENG-42", url: "https://linear.app/acme/issue/ENG-42", description: "opened\n" + findingIssueMarker("fp0123456789abcdef") }] } } });
+    }
+    throw timeout;
+  });
+  const opened = await t.action(api.findingIssueJobs.create, { token, findingId, target: "linear" });
+  expect(opened).toEqual({ url: "https://linear.app/acme/issue/ENG-42", identifier: "ENG-42", provider: "linear", reused: true });
+  expect((await t.query(api.findings.get, { token, findingId })).filedIssue).toMatchObject({ identifier: "ENG-42" });
+});
+
+test("an uncertain Linear error keeps the finding pending so a retry cannot open a second ticket", async () => {
+  const { t, token, findingId } = await setup();
+  enableLinear();
+  mockLinear({ create: () => { throw Object.assign(new Error("The operation was aborted due to timeout"), { name: "TimeoutError" }); } });
+  const skipped = await t.action(api.findingIssueJobs.create, { token, findingId, target: "linear" });
+  expect(skipped).toEqual({ skipped: "The operation was aborted due to timeout" });
+  const pending = await t.query(api.findings.get, { token, findingId });
+  expect(pending.filedIssue?.url).toBeUndefined();
+  expect(pending.filedIssue?.createdAt).toEqual(expect.any(Number));
+  await expect(t.action(api.findingIssueJobs.create, { token, findingId, target: "linear" })).rejects.toThrow(/already opening/);
+});
+
+test("@openreview create issue skips findings that cite another repository when the commenter is not a workspace member", async () => {
+  const { t, token, findingId, organizationId, ask, create, reply } = await setup();
+  const sourceId = await t.run((ctx) => ctx.db.insert("repositories", { organizationId, fullName: "alice/source", defaultBranch: "main", enabled: true, indexStatus: "ready", createdAt: Date.now() }));
+  await t.run((ctx) => ctx.db.patch(findingId, { evidence: [{ filePath: `context/${sourceId}/secret.ts`, startLine: 1, quote: "private secret" }] }));
+  await ask("@openreview create issue");
+  expect(create).not.toHaveBeenCalled();
+  expect(reply.mock.calls[0][2]).toBe(restrictedFindingExportHelp);
+  expect(reply.mock.calls[0][2]).not.toContain("private secret");
+  expect((await t.query(api.findings.get, { token, findingId })).filedIssue).toBeUndefined();
+});
+
+test("@openreview create issue from a mapped workspace member can export a finding that cites another repository", async () => {
+  const { t, token, repo, findingId, organizationId, create, reply } = await setup();
+  const sourceId = await t.run((ctx) => ctx.db.insert("repositories", { organizationId, fullName: "alice/source", defaultBranch: "main", enabled: true, indexStatus: "ready", createdAt: Date.now() }));
+  await t.run((ctx) => ctx.db.patch(findingId, { evidence: [{ filePath: `context/${sourceId}/secret.ts`, startLine: 1, quote: "private secret" }] }));
+  create.mockResolvedValue({ url: "https://github.com/alice/fixes/issues/9", identifier: "#9", reused: false });
+  await t.action(internal.conversationJobs.reply, { repositoryId: repo._id, prNumber: 3, commentId: 601, author: "alice", question: "@openreview create issue", inline: true, parentCommentId: 500 });
+  expect(create).toHaveBeenCalledTimes(1);
+  expect(reply.mock.calls[0][2]).toContain("[#9](https://github.com/alice/fixes/issues/9)");
+  expect((await t.query(api.findings.get, { token, findingId })).filedIssue).toMatchObject({ identifier: "#9" });
 });

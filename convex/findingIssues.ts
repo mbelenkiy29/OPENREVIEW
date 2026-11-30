@@ -3,7 +3,7 @@ import { v } from "convex/values";
 import { audit, authorizeRepository } from "./auth";
 import { requireContextReader, requireFindingReader } from "./repositoryContext";
 import { rateLimit } from "./rateLimit";
-import { githubIssueHosted, linearIssueFilingConfig, type IssueTarget } from "../src/create-issue";
+import { findingExportRestricted, githubIssueHosted, linearIssueFilingEnabled, restrictedFindingExportHelp, type IssueTarget } from "../src/create-issue";
 import type { QueryCtx } from "./_generated/server";
 import type { Doc } from "./_generated/dataModel";
 
@@ -32,7 +32,7 @@ export const availability = query({
     return {
       github: githubKind(repo, connection?.kind),
       permission: await issuesPermission(ctx, repo),
-      linear: !!linearIssueFilingConfig(),
+      linear: linearIssueFilingEnabled(finding.organizationId),
       filedIssue: finding.filedIssue?.url ? finding.filedIssue : undefined,
     };
   },
@@ -50,7 +50,7 @@ export const prepare = internalMutation({
     await rateLimit(ctx, `finding-issue:${user._id}`, 10);
     if (!repo.enabled) throw new Error("Repository disabled");
     const chosen: IssueTarget = a.target ?? "github";
-    if (chosen === "linear" && !linearIssueFilingConfig()) throw new Error("Linear issue filing is not configured on this deployment.");
+    if (chosen === "linear" && !linearIssueFilingEnabled(finding.organizationId)) throw new Error("Linear issue filing is not configured on this deployment.");
     if (chosen === "github") {
       const connection = repo.connectionId ? await ctx.db.get(repo.connectionId) : null;
       if (!githubKind(repo, connection?.kind)) throw new Error("GitHub issues can be opened from GitHub App repositories.");
@@ -61,6 +61,37 @@ export const prepare = internalMutation({
 });
 
 export const finding = internalQuery({ args: { findingId: v.id("findings") }, handler: async (ctx, a) => ctx.db.get(a.findingId) });
+
+async function userForGithubLogin(ctx: QueryCtx, login: string) {
+  const linked = await ctx.db.query("identities").withIndex("by_provider_login", (q) => q.eq("provider", "github").eq("login", login)).first();
+  if (linked) return linked.userId;
+  return (await ctx.db.query("users").withIndex("by_login", (q) => q.eq("login", login)).take(5)).find((u) => u.githubId !== undefined)?._id;
+}
+
+// Dashboard create already checked requireFindingReader. Comment-thread filing only has a GitHub
+// login, so a finding that cites another repository must map that login to a workspace member who
+// can read those sources — otherwise quoted evidence would leave the workspace.
+export const assertExportable = internalQuery({
+  args: { findingId: v.id("findings"), userId: v.optional(v.id("users")), author: v.optional(v.string()) },
+  handler: async (ctx, a) => {
+    const finding = await ctx.db.get(a.findingId);
+    if (!finding) throw new Error("Finding not found");
+    const review = await ctx.db.get(finding.reviewId);
+    let userId = a.userId;
+    if (!userId && a.author) {
+      const mapped = await userForGithubLogin(ctx, a.author);
+      if (mapped) {
+        const member = await ctx.db.query("organizationMembers").withIndex("by_org_user", (q) => q.eq("organizationId", finding.organizationId).eq("userId", mapped)).unique();
+        if (member) userId = mapped;
+      }
+    }
+    if (!findingExportRestricted(finding, review)) return { userId };
+    if (!userId) throw new Error(restrictedFindingExportHelp);
+    if (review) await requireContextReader(ctx, userId, review);
+    await requireFindingReader(ctx, userId, finding);
+    return { userId };
+  },
+});
 
 export const comment = internalQuery({
   args: { reviewId: v.id("reviews"), fingerprint: v.string() },
@@ -95,11 +126,11 @@ export const complete = internalMutation({
 });
 
 export const fail = internalMutation({
-  args: { findingId: v.id("findings"), userId: v.optional(v.id("users")), detail: v.string() },
+  args: { findingId: v.id("findings"), userId: v.optional(v.id("users")), detail: v.string(), keepPending: v.optional(v.boolean()) },
   handler: async (ctx, a) => {
     const finding = await ctx.db.get(a.findingId);
     if (!finding) return;
-    if (!finding.filedIssue?.url) await ctx.db.patch(finding._id, { filedIssue: undefined, updatedAt: Date.now() });
+    if (!a.keepPending && !finding.filedIssue?.url) await ctx.db.patch(finding._id, { filedIssue: undefined, updatedAt: Date.now() });
     await audit(ctx, finding.organizationId, a.userId, "finding_issue.skipped", `${finding._id}: ${a.detail.slice(0, 300)}`);
   },
 });

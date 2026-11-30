@@ -32,7 +32,7 @@ import {p4AutomaticAuthority} from "./p4Polling";
 import {cancelReview,requireP4Worker} from "./reviewLifecycle";
 import {p4BaselineMetadata} from "./p4Index";
 import {findingTags,priorityOf,findingCounts} from "../src/priority";
-import {linearIssueFilingConfig} from "../src/create-issue";
+import {linearIssueFilingEnabled} from "../src/create-issue";
 import { maxAgentResumes } from "../src/engine/types";
 
 const usageValidator = v.object({
@@ -614,7 +614,7 @@ export const detail = query({
       history: {...history, page: history.page.filter((_,i)=>visibleHistory[i]).map(r => ({_id:r._id,headSha:r.headSha,status:r.status,createdAt:r.createdAt,findingCount:r.findingCount,reviewScore:r.reviewScore}))},
       historicalFindingsAvailable:review.findingsRecorded===true,
       canFix:findings.some(f=>f.canFix),
-      linearIssueFiling:!!linearIssueFilingConfig(),
+      linearIssueFiling:linearIssueFilingEnabled(review.organizationId),
       runs: await ctx.db
         .query("reviewRuns")
         .withIndex("by_review", (q) => q.eq("reviewId", review._id))

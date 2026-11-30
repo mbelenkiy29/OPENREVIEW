@@ -29,7 +29,7 @@ export function CreateIssueButton({
   return <div className="fix-control">
     <form action={action}>
       <input type="hidden" name="findingId" value={findingId} />
-      {both ? <label className="sr-only" htmlFor={`issue-target-${findingId}`}>Issue tracker<select id={`issue-target-${findingId}`} name="target" defaultValue="github"><option value="github">GitHub</option><option value="linear">Linear</option></select></label>
+      {both ? <><label className="sr-only" htmlFor={`issue-target-${findingId}`}>Issue tracker</label><select id={`issue-target-${findingId}`} name="target" defaultValue="github"><option value="github">GitHub</option><option value="linear">Linear</option></select></>
         : <input type="hidden" name="target" value={linear ? "linear" : "github"} />}
       <button className="primary" disabled={pending}>{pending ? "Opening…" : linear && !github ? "Create Linear issue" : "Create issue"}</button>
     </form>
