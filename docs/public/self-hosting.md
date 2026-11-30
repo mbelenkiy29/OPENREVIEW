@@ -17,7 +17,7 @@ Repository files are stored as Convex file blobs. Metadata, symbols, the code gr
 4. Optionally add:
    - embeddings (`EMBEDDING_MODEL`, `EMBEDDING_API_KEY`).
    - Slack and email ([notifications](../notifications.md)): `SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET`, `SLACK_SIGNING_SECRET`, `RESEND_API_KEY`, `EMAIL_FROM`.
-   - Linear, Atlassian and Notion ([linear](../linear.md), [atlassian](../atlassian.md), [notion](../notion.md)): `LINEAR_CLIENT_ID`, `ATLASSIAN_CLIENT_ID`, `ATLASSIAN_CLIENT_SECRET`, `NOTION_CLIENT_ID`, `NOTION_CLIENT_SECRET`.
+   - Linear, Atlassian and Notion ([linear](../linear.md), [atlassian](../atlassian.md), [notion](../notion.md)): `LINEAR_CLIENT_ID`, `ATLASSIAN_CLIENT_ID`, `ATLASSIAN_CLIENT_SECRET`, `NOTION_CLIENT_ID`, `NOTION_CLIENT_SECRET`. Optional Linear issue filing from findings (off by default): `LINEAR_ISSUE_FILING`, `LINEAR_API_KEY`, `LINEAR_ISSUE_TEAM_ID`.
    - more sign-in methods ([identity](../identity.md)).
 5. Decide on outbound advisory lookups: security checks query OSV.dev for changed dependency versions. Set `OSV_ENABLED=false` on the backend to stop those requests (pattern checks still run), or set `OSV_API_URL` to an internal OSV mirror.
 6. Leave `BILLING_ENABLED` unset. [Billing](../billing.md) is for hosted cloud deployments only, and self-hosted installs have no quotas.

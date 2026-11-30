@@ -11,7 +11,7 @@
 ## Steps
 
 1. On the instance, register a GitHub App with:
-   - The permissions in [GitHub App setup](../public/github-app.md): Contents R, Metadata R, Pull requests R/W, Issues R, Checks R/W.
+   - The permissions in [GitHub App setup](../public/github-app.md): Contents R, Metadata R, Pull requests R/W, Issues R (R/W to file GitHub issues from findings), Checks R/W.
    - All the events listed there.
    - Webhook URL `<APP_URL>/api/providers/<connection id>/webhook`.
    - A generated webhook secret and private key.
@@ -33,6 +33,10 @@
    - [ ] A cited answer.
 8. Reply `@openreview fix this`. Confirm:
    - [ ] A `suggestion` block and a Fix link.
+9. With Issues: Read and write, reply `@openreview create issue` on a finding. Confirm:
+   - [ ] A GitHub Issue in the repository with severity, file:line and a link back to the PR.
+   - [ ] The dashboard finding shows the same issue link.
+   - [ ] Repeating the command reuses that issue.
 
 ## Evidence
 

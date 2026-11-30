@@ -20,6 +20,18 @@ When you set an issue to resolved, won't fix or false positive, every open occur
 
 Issues are on every plan. Changing an issue needs write access to its repository; viewers can read them.
 
+## File a tracker issue
+
+**Create issue** on a finding (the review page, Bugs Caught, or an OpenReview issue's latest occurrence) opens a ticket in GitHub or, when the operator has enabled it, Linear. That is separate from OpenReview Issues above: OpenReview Issues group findings inside the workspace; a GitHub or Linear issue is a tracker ticket in that system.
+
+The GitHub Issue uses the GitHub App's installation token in the pull request's repository. Its title includes severity, and the body quotes the finding, the file and line, evidence, and links back to the pull request, the review comment when one was posted, and the dashboard. One tracker issue is opened per finding; later clicks reuse it and the finding shows the link.
+
+This needs the App's **Issues: Read and write** permission, accepted by the owner of the GitHub account. **Code Providers** shows which installations have it. Without that permission OpenReview does not open an issue and says so. GitHub.com and GitHub Enterprise repositories are supported; Gitea, GitLab and other hosts are not.
+
+Reply `@openreview create issue` (or `file issue` / `open issue`) in the finding's pull-request thread for the same action. Add `in linear` to target Linear when filing is configured; `in github` keeps GitHub.
+
+Linear filing is off by default. A self-hosted or operator deployment can enable it with `LINEAR_ISSUE_FILING=true`, `LINEAR_API_KEY` and `LINEAR_ISSUE_TEAM_ID` on the Convex backend (see [Linear](../linear.md)). The hosted cloud does not turn this on unless those settings are present. This is not the read-only Linear OAuth connection used for requirements context.
+
 ## Autofix
 
 Autofix opens fix pull requests without anyone asking. When a review completes, OpenReview's fix agent starts for each of its critical and high findings, at most three per review and one per issue. Each run is the same as **Fix with OpenReview** (see [Fix with agents](/docs/fix-with-agents)): the agent edits the code and opens a pull request from a new `openreview/fix-*` branch that targets your pull request's branch, for the pull request's author. Your branch is never written, and no tests are run.

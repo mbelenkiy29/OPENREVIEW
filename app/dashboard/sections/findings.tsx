@@ -6,6 +6,8 @@ import { fixPrompt } from "../../../src/fix-prompt";
 import { feedback } from "../actions";
 import { Copy } from "../live";
 import { FixButton } from "../fix-button";
+import { CreateIssueButton } from "../create-issue-button";
+import { githubIssueHosted } from "../../../src/create-issue";
 import { AgentLinks } from "../agent-links";
 import { devinHandoff } from "../../../src/agent-links";
 import { Icon, type IconName } from "../../ui/icons";
@@ -108,6 +110,7 @@ export function FindingBody({ f, ctx }: { f: ListedFinding; ctx: DashboardContex
     </div>)}
     <p><strong>Suggested fix:</strong> {f.suggestedFix}</p>
     {f.canFix && <FixButton reviewId={f.reviewId} agent={personalAgent} findingId={f._id} />}
+    {(data.writableRepositoryIds.includes(f.repositoryId) || f.filedIssue?.url) && <CreateIssueButton findingId={f._id} github={data.writableRepositoryIds.includes(f.repositoryId) && githubIssueHosted(data.repositories.find((r) => r._id === f.repositoryId)?.provider?.kind)} linear={data.writableRepositoryIds.includes(f.repositoryId) && data.linearIssueFiling} filed={f.filedIssue?.url ? { provider: f.filedIssue.provider, url: f.filedIssue.url, identifier: f.filedIssue.identifier } : undefined} />}
     {f.status === "open" && !f.canFix && data.writableRepositoryIds.includes(f.repositoryId) && <p className="muted">Fix requires this finding to belong to the latest completed review, meet the current confidence threshold, and have current repository access.</p>}
     <div className="page-actions"><Copy value={prompt} />{f.status === "open" && <AgentLinks prompt={prompt} repo={data.repositories.find((r) => r._id === f.repositoryId)} devin={devinHandoff(devinConfigured, f.canFix, f.reviewId, f.fingerprint)} />}</div>
     <details><summary>Portable prompt for Codex, Claude Code, or Cursor</summary><pre>{prompt}</pre></details>

@@ -60,6 +60,8 @@ import type * as featureTips from "../featureTips.js";
 import type * as feedbackCore from "../feedbackCore.js";
 import type * as fileReads from "../fileReads.js";
 import type * as fileReviews from "../fileReviews.js";
+import type * as findingIssueJobs from "../findingIssueJobs.js";
+import type * as findingIssues from "../findingIssues.js";
 import type * as findings from "../findings.js";
 import type * as fixPreparation from "../fixPreparation.js";
 import type * as fixPullRequestJobs from "../fixPullRequestJobs.js";
@@ -212,6 +214,8 @@ declare const fullApi: ApiFromModules<{
   feedbackCore: typeof feedbackCore;
   fileReads: typeof fileReads;
   fileReviews: typeof fileReviews;
+  findingIssueJobs: typeof findingIssueJobs;
+  findingIssues: typeof findingIssues;
   findings: typeof findings;
   fixPreparation: typeof fixPreparation;
   fixPullRequestJobs: typeof fixPullRequestJobs;

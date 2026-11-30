@@ -7,6 +7,7 @@ import { repositorySourceUrl } from "../src/source-url";
 import {contextReadable,requireFindingReader} from "./repositoryContext";
 import type {Id} from "./_generated/dataModel";
 import {repositoryIdentity} from "./repositoryIdentity";
+import {linearIssueFilingConfig} from "../src/create-issue";
 
 // Per-rule stats from findings that cite the rule (Greptile's Usage / Addressed rate columns).
 const ruleUseCap=1000;
@@ -122,6 +123,7 @@ export const overview = query({
         members.map(async (m) => ({ ...m, user: await ctx.db.get(m.userId) })),
       ),
       bounded: true,
+      linearIssueFiling: !!linearIssueFilingConfig(),
     };
   },
 });

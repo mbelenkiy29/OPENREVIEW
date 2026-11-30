@@ -10,6 +10,8 @@ import { fixPrompt } from "../../../src/fix-prompt";
 import { cancelReview, retryP4Answer, reviewAgain } from "../actions";
 import { Copy } from "../live";
 import { FixButton } from "../fix-button";
+import { CreateIssueButton } from "../create-issue-button";
+import { githubIssueHosted } from "../../../src/create-issue";
 import { PullList, PullSidebar, SeverityTags, StatusChip } from "../pulls";
 import { SidebarKeys, PullActions } from "../pull-list-client";
 import { PullDiscussion } from "../pull-discussion";
@@ -175,6 +177,7 @@ export function ReviewsSection({ ctx }: { ctx: DashboardContext }) {
                         <span className="muted">Status: {finding.currentStatus}</span>
                         {finding.canFix && <Link href={`/fix/${detail.review._id}?finding=${encodeURIComponent(finding.fingerprint)}`}>More ways to fix this</Link>}
                         {finding.canFix && <FixButton compact reviewId={detail.review._id} agent={personalAgent} findingId={finding._id} />}
+                        {(data.writableRepositoryIds.includes(detail.review.repositoryId) || finding.filedIssue?.url) && <CreateIssueButton compact findingId={finding._id} github={data.writableRepositoryIds.includes(detail.review.repositoryId) && githubIssueHosted(data.repositories.find((r) => r._id === detail.review.repositoryId)?.provider?.kind)} linear={data.writableRepositoryIds.includes(detail.review.repositoryId) && (detail.linearIssueFiling || data.linearIssueFiling)} filed={finding.filedIssue?.url ? { provider: finding.filedIssue.provider, url: finding.filedIssue.url, identifier: finding.filedIssue.identifier } : undefined} />}
                       </div>
                     </div>
                   </details>

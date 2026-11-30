@@ -1,4 +1,5 @@
 import {changeMetadataSchema,catalogPageSize,numberedPage,validateChangePage,type ChangeMetadata,type ChangePage} from "./change-metadata";
+import { findingIssueBody, findingIssueMarker, findingIssueMarkerOf, findingIssueTitle, issuesWriteHelp, type FindingIssueDraft } from "./create-issue";
 import { fixAgentButtons, safeFixBranch } from "./fix-command";
 import {githubWebOrigin} from "./github-enterprise";
 import { reviewLinkItems, reviewLinks, inlineFindings } from "./review-summary";
@@ -497,6 +498,28 @@ export class Github {
   async completeCheckRun(repository: string, id: number, result: { conclusion: CheckConclusion; title: string; summary: string; detailsUrl?: string }) {
     if (this.permissions?.checks !== "write") return;
     await this.request(`/repos/${repository}/check-runs/${id}`, z.object({ id: z.number() }), { method: "PATCH", body: JSON.stringify({ status: "completed", conclusion: result.conclusion, completed_at: new Date().toISOString(), ...(result.detailsUrl ? { details_url: result.detailsUrl } : {}), output: { title: result.title.slice(0, 255), summary: result.summary.slice(0, 60000) } }) });
+  }
+  // Filing a GitHub issue from a finding needs issues:write; without it the feature is skipped
+  // with a clear reason, never an error. Issues: read stays required for comment webhooks.
+  get canWriteIssues() { return this.permissions?.issues === "write"; }
+  issuesWriteBlocker(): string | null {
+    return this.canWriteIssues ? null : issuesWriteHelp;
+  }
+  webOrigin() { return githubWebOrigin(this.base); }
+  pullRequestUrl(repository: string, number: number) { return `${this.webOrigin()}/${repository}/pull/${number}`; }
+  reviewCommentUrl(repository: string, number: number, commentId: number) { return `${this.webOrigin()}/${repository}/pull/${number}#discussion_r${commentId}`; }
+  async createFindingIssue(repository: string, number: number, finding: FindingIssueDraft, links: { comment?: string; dashboard?: string } = {}): Promise<{ url: string; identifier: string; reused: boolean } | { skipped: string }> {
+    const blocked = this.issuesWriteBlocker();
+    if (blocked) return { skipped: blocked };
+    const web = this.webOrigin();
+    const marker = findingIssueMarker(finding.fingerprint);
+    const listed = await this.request(`/repos/${repository}/issues?state=all&per_page=50&sort=created`, z.array(z.object({ number: z.number(), html_url: z.string(), body: z.string().nullable(), pull_request: z.unknown().optional() })));
+    const existing = marker ? listed.find((item) => !item.pull_request && findingIssueMarkerOf(item.body ?? "") === finding.fingerprint) : undefined;
+    if (existing) return { url: existing.html_url, identifier: `#${existing.number}`, reused: true };
+    const created = await this.request(`/repos/${repository}/issues`, z.object({ number: z.number().int().positive(), html_url: z.string().url() }), { method: "POST", body: JSON.stringify({ title: findingIssueTitle(finding), body: findingIssueBody(finding, { pullRequest: this.pullRequestUrl(repository, number), comment: links.comment, dashboard: links.dashboard }) }) });
+    const url = new URL(created.html_url);
+    if (url.origin !== web || url.username || url.password || !url.pathname.endsWith(`/issues/${created.number}`)) throw new Error("GitHub returned an invalid issue URL");
+    return { url: created.html_url, identifier: `#${created.number}`, reused: false };
   }
   // Fix pull requests need contents:write; without it the feature is skipped, never an error.
   // Only a new namespaced branch is created and written, from the reviewed head; the pull

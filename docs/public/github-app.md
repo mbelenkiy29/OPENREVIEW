@@ -21,9 +21,10 @@ The required permissions are:
 - **Issues:** read (for comment webhooks).
 - **Checks:** read.
 
-Two upgrades are optional, and OpenReview skips each feature at runtime when the permission is missing:
+Three upgrades are optional, and OpenReview skips each feature at runtime when the permission is missing:
 - **Checks: read and write:** an "OpenReview" check run per review. Grant this if you want OpenReview as a [required status check](required-check.md). Until each installation accepts the permission, OpenReview skips the check and logs `review.check_run_skipped`.
 - **Contents: read and write:** fix pull requests, from `@openreview fix this in a new PR` or the **Open a fix PR** button on a finding's Fix page. They must also be enabled per repository. After you add the permission to the App, each installation's owner accepts it on GitHub (Settings → Applications → Installed GitHub Apps); Code Providers shows which installations granted it.
+- **Issues: read and write:** **Create issue** on a finding (dashboard or `@openreview create issue` in the finding's thread) opens a GitHub Issue in that repository. Issues: read stays required for comment webhooks even if you skip this upgrade. After you add the permission to the App, each installation's owner accepts it on GitHub; Code Providers shows which installations granted it. Without it, OpenReview does not open an issue and says Issues: Read and write is missing.
 
 ## Events
 

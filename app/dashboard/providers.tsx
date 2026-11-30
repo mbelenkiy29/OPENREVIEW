@@ -87,8 +87,9 @@ export async function ProvidersPanel({token,organizationId,connectionId,projectI
      <details className="provider-foot">
       <summary><span>{i.account}{i.accountType?` · ${i.accountType}`:""}</span><span>{plural(repos.length,"Repository")}<Icon name="caretDown"/></span></summary>
       <div className="provider-more">
-       <p className="provider-chips"><span className={`status-chip${i.contents==="write"?" completed":""}`}><Icon name={i.contents==="write"?"check":"info"}/>Contents: {i.contents??"not checked yet"}</span><span className={`status-chip${i.checks==="write"?" completed":""}`}><Icon name={i.checks==="write"?"check":"info"}/>Checks: {i.checks??"not checked yet"}</span></p>
+       <p className="provider-chips"><span className={`status-chip${i.contents==="write"?" completed":""}`}><Icon name={i.contents==="write"?"check":"info"}/>Contents: {i.contents??"not checked yet"}</span><span className={`status-chip${i.checks==="write"?" completed":""}`}><Icon name={i.checks==="write"?"check":"info"}/>Checks: {i.checks??"not checked yet"}</span><span className={`status-chip${i.issues==="write"?" completed":""}`}><Icon name={i.issues==="write"?"check":"info"}/>Issues: {i.issues??"not checked yet"}</span></p>
        {i.contents!=="write"&&<p className="muted">Fix pull requests need Contents: Read and write. The App must request it, then an owner of {i.account} accepts it under GitHub → Settings → Applications → Installed GitHub Apps.</p>}
+       {i.issues!=="write"&&<p className="muted">Creating a GitHub issue from a finding needs Issues: Read and write. The App must request it, then an owner of {i.account} accepts it under GitHub → Settings → Applications → Installed GitHub Apps.</p>}
        <RepoList repos={repos} kind="github"/>
       </div>
      </details>

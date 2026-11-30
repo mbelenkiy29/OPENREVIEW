@@ -22,7 +22,7 @@ test("notifications do not name Slack operator env vars in the customer UI", () 
 const operatorEnv = [
   "SLACK_CLIENT_ID", "SLACK_CLIENT_SECRET", "SLACK_SIGNING_SECRET",
   "RESEND_API_KEY", "EMAIL_FROM", "OPENREVIEW_OFFLINE",
-  "LINEAR_CLIENT_ID", "ATLASSIAN_CLIENT_ID", "ATLASSIAN_CLIENT_SECRET",
+  "LINEAR_CLIENT_ID", "LINEAR_API_KEY", "LINEAR_ISSUE_FILING", "LINEAR_ISSUE_TEAM_ID", "ATLASSIAN_CLIENT_ID", "ATLASSIAN_CLIENT_SECRET",
   "NOTION_CLIENT_ID", "NOTION_CLIENT_SECRET",
 ];
 const customerCopy = (source: string) => source.replace(/process\.env\.\w+/g, "");
@@ -57,7 +57,7 @@ test("self-host docs list email and integration env var names only", () => {
     assert.doesNotMatch(notificationsDoc, new RegExp(name + "\\s*="));
     assert.doesNotMatch(selfHostDoc, new RegExp(name + "\\s*="));
   }
-  for (const name of ["LINEAR_CLIENT_ID", "ATLASSIAN_CLIENT_ID", "ATLASSIAN_CLIENT_SECRET", "NOTION_CLIENT_ID", "NOTION_CLIENT_SECRET"]) {
+  for (const name of ["LINEAR_CLIENT_ID", "LINEAR_API_KEY", "LINEAR_ISSUE_FILING", "LINEAR_ISSUE_TEAM_ID", "ATLASSIAN_CLIENT_ID", "ATLASSIAN_CLIENT_SECRET", "NOTION_CLIENT_ID", "NOTION_CLIENT_SECRET"]) {
     assert.match(selfHostDoc, new RegExp("`" + name + "`"));
     assert.doesNotMatch(selfHostDoc, new RegExp(name + "\\s*="));
   }

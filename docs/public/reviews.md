@@ -130,6 +130,7 @@ Collaborators with write access can mention `@openreview`:
 | `@openreview what code depends on this` | Show callers and dependents |
 | `@openreview fix this` | In a finding thread: reply with a validated suggestion and a fix-with-your-agent link |
 | `@openreview fix this in a new PR` | Also open a fix pull request on a new branch (opt-in) |
+| `@openreview create issue` | In a finding thread: open a GitHub Issue for that finding (needs Issues: Read and write). `@openreview create issue in linear` uses Linear when the operator has enabled Linear filing |
 | `@openreview ignore this pattern` | Save a learned preference for this kind of finding |
 
 ### Replies without a mention

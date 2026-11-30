@@ -15,6 +15,7 @@ import {commentRange} from "../src/engine/patch-lines";
 import {suggestionBlock} from "../src/suggestions";
 import {prepareFix} from "./fixPreparation";
 import {fixCommand,fixHandoffUrl,fixReplyBody} from "../src/fix-command";
+import {createIssueCommand,issueReplyBody} from "../src/create-issue";
 import type {ActionCtx} from "./_generated/server";
 import type {Doc} from "./_generated/dataModel";
 import type {ScmChange} from "../src/gitlab";
@@ -102,6 +103,15 @@ export const reply = internalAction({
       const fix = fixCommand(args.question);
       if (!body && fix) {
         body = await fixAnswer(ctx,{github,repo:data.repo,fixPullRequests:data.settings.fixPullRequests===true,pr,tree,target,openPullRequest:fix.openPullRequest,author:args.author,prNumber:args.prNumber,thread:args.inline?(args.parentCommentId??args.commentId):undefined});
+        await ctx.runMutation(internal.conversations.finish,{conversationId,answer:body,status:"answering"});
+      }
+      const fileIssue = createIssueCommand(args.question);
+      if (!body && fileIssue) {
+        if (!target) body = "`@openreview create issue` works as a reply in an OpenReview finding thread. Reply to the finding comment you want tracked.";
+        else {
+          const result = await ctx.runAction(internal.findingIssueJobs.run, { findingId: target._id, target: fileIssue.target ?? "github", author: args.author });
+          body = "skipped" in result ? result.skipped : issueReplyBody(result);
+        }
         await ctx.runMutation(internal.conversations.finish,{conversationId,answer:body,status:"answering"});
       }
       const sources: {path:string;content:string}[] = [];
