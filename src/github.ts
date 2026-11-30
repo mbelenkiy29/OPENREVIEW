@@ -299,6 +299,8 @@ export class Github {
       number:z.number(),
       state:z.string(),
       draft:z.boolean(),
+      merged:z.boolean().optional(),
+      merged_at:z.string().nullable().optional(),
       mergeable:z.boolean().nullable(),
       mergeable_state:z.string(),
       head:z.object({sha:z.string(),ref:z.string()}),
@@ -316,11 +318,12 @@ export class Github {
       ...(pr.requested_reviewers??[]).map(r=>r.login),
       ...(pr.requested_teams??[]).map(t=>t.name?`${t.name} team`:`${t.slug} team`),
     ];
-    return githubMergeStatus({mergeable:pr.mergeable,mergeableState:pr.mergeable_state,draft:pr.draft,checks,reviews,requestedReviewers:requested,requiredApprovals});
+    const prState=pr.merged||pr.merged_at?"merged":pr.state==="closed"?"closed":"open";
+    return githubMergeStatus({headSha:pr.head.sha,prState,mergeable:pr.mergeable,mergeableState:pr.mergeable_state,draft:pr.draft,checks,reviews,requestedReviewers:requested,requiredApprovals});
   }
   // Required approving-review count from rulesets and classic branch protection. A 403 is "unknown",
   // never "zero required": the dashboard must not hide a gate the App cannot read.
-  private async requiredApprovingReviews(repository:string,branch:string):Promise<{required:number|null;known:boolean}>{
+  private async requiredApprovingReviews(repository:string,branch:string):Promise<{required:number|null;known:boolean;incomplete:boolean}>{
     const prefix=`/repos/${repository}`;
     const rules=await this.paginate(`${prefix}/rules/branches/${encodeURIComponent(branch)}`,z.object({type:z.string(),parameters:z.unknown().optional()})).catch(error=>{
       if(error instanceof GithubApiError&&error.planRestricted)return [];
@@ -350,8 +353,8 @@ export class Github {
       if(protection!=="unprotected")required=Math.max(required,protection.required_pull_request_reviews?.required_approving_review_count??0);
     }
     // A 403 is unknown, never a claimed zero: only report 0 when every readable source actually said 0.
-    if(!readable || (incomplete && required===0))return {required:null,known:false};
-    return {required,known:true};
+    if(!readable || (incomplete && required===0))return {required:null,known:false,incomplete:true};
+    return {required,known:true,incomplete};
   }
   // The pull request conversation for the dashboard: comments, reviews, and review threads with resolved state.
   async discussion(repository:string,number:number){
