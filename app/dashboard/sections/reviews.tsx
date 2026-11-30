@@ -6,7 +6,7 @@ import { ScrollTable } from "../scroll-table";
 import { ReviewError } from "../review-error";
 
 import { MermaidDiagram } from "../mermaid";
-import { fixPrompt } from "../../../src/fix-prompt";
+import { reviewFixPrompt } from "../../../src/fix-prompt";
 import { cancelReview, retryP4Answer, reviewAgain } from "../actions";
 import { Copy } from "../live";
 import { FixButton } from "../fix-button";
@@ -17,6 +17,7 @@ import { PullChat } from "../pull-chat";
 import { CatalogReview } from "../catalog-sync";
 import { RuntimeReview, ApprovalReview } from "../runtime";
 import { CodeTab } from "../code-tab";
+import { MergeStatusFacts, MergeStatusPanel } from "../merge-status";
 import { when, ago } from "./shared";
 import { findingCounts } from "../../../src/priority";
 import { SubNav } from "../tabs";
@@ -24,7 +25,7 @@ import { Icon, type IconName } from "../../ui/icons";
 import type { DashboardContext } from "../load";
 
 export function ReviewsSection({ ctx }: { ctx: DashboardContext }) {
-  const { checks, data, detail, diagnostics, filters, isAdmin, organization, personalAgent, pull, repoLabel, repoName, user } = ctx;
+  const { data, detail, diagnostics, filters, isAdmin, mergeStatus, organization, personalAgent, pull, repoLabel, repoName, user } = ctx;
   const sep = <span className="sep" aria-hidden>·</span>;
   const diffStats = pull && <>{pull.changedFiles !== undefined && <>{sep}{pull.changedFiles} {pull.changedFiles === 1 ? "file" : "files"}</>}{pull.additions !== undefined && <>{sep}<span className="chip diffstat"><span className="add">+{pull.additions.toLocaleString("en-US")}</span> <span className="del">−{(pull.deletions ?? 0).toLocaleString("en-US")}</span></span></>}</>;
   // Dashboard actions go to GitHub.com as the developer; other providers keep their own UI for them.
@@ -33,8 +34,6 @@ export function ReviewsSection({ ctx }: { ctx: DashboardContext }) {
   const fixable = detail ? detail.findings.filter((f) => f.canFix).length : 0;
   const tab = filters.tab === "activity" ? "discussion" : ["review", "code", "discussion"].includes(filters.tab ?? "") ? filters.tab : filters.diff === "1" ? "code" : "overview";
   const tabs: [string, React.ReactNode, IconName][] = [["overview", "Overview", "fileText"], ["review", <>Review <SeverityTags counts={counts} /></>, "bug"], ["discussion", "Discussion", "chatCircleText"], ["code", "Code", "code"]];
-  const failing = checks?.filter((c) => c.conclusion && !["success", "neutral", "skipped"].includes(c.conclusion)).length ?? 0, running = checks?.some((c) => c.status !== "completed");
-  const ci = checks && checks.length > 0 && <span className={"status-chip " + (failing ? "failed" : running ? "pending" : "completed")}><Icon name={failing ? "x" : running ? "circleNotch" : "check"} />{failing ? "CI failed" : running ? "CI running" : "CI passed"}</span>;
   // Greptile's card with a header strip: an icon and a mono label, the content below a hairline.
   const section = (title: string, icon: IconName, body: React.ReactNode, open = true) => <details className="ov-section" open={open}><summary><Icon name={icon} /><span className="ov-title">{title}</span><Icon name="caretDown" /></summary><div className="ov-body">{body}</div></details>;
   const here = detail ? `/dashboard/pulls/${detail.review._id}` : pull ? `/dashboard/pulls/pr/${pull._id}` : "";
@@ -42,7 +41,7 @@ export function ReviewsSection({ ctx }: { ctx: DashboardContext }) {
   const tabQuery = filters.tab ? `tab=${encodeURIComponent(filters.tab)}` : "";
   const chatLink = pull && <Link className="button" data-chat-toggle aria-pressed={chatOpen} href={`${here}?${chatOpen ? tabQuery : `chat=1${tabQuery ? "&" + tabQuery : ""}`}`}><Icon name="chatCircleText" /> Chat with PR</Link>;
   const github = (url?: string) => url && <>{sep}<a href={url} target="_blank" rel="noreferrer">GitHub ↗</a></>;
-  const checkRows = checks && checks.length > 0 && <ul className="checks">{checks.map((c) => { const ok = c.status === "completed" && c.conclusion && ["success", "neutral", "skipped"].includes(c.conclusion); return <li key={c.name}><span className={"status-chip " + (c.status !== "completed" ? "pending" : ok ? "completed" : "failed")}><Icon name={c.status !== "completed" ? "circleNotch" : ok ? "check" : "x"} /></span><span>{c.url ? <a href={c.url} target="_blank" rel="noreferrer">{c.name}</a> : c.name}{c.description && <small className="meta">{c.description}</small>}</span><span className="muted">{c.status !== "completed" ? c.status.replaceAll("_", " ") : c.conclusion}</span></li>; })}</ul>;
+  const parsedFinding = (finding: NonNullable<typeof detail>["findings"][number]) => ({ ...findingSchema.parse(finding), agent: finding.agent, fingerprint: finding.fingerprint, commitSha: finding.commitSha });
   return (
           (detail || pull ? (
             <div className={"pull-detail" + (chatOpen ? " with-chat" : "")}>
@@ -65,10 +64,11 @@ export function ReviewsSection({ ctx }: { ctx: DashboardContext }) {
                   <div className="facts">
                     {pull.isDraft && <span>PR is in draft mode</span>}
                     <span className="status-chip"><Icon name="circleDashed" />{pull.state === "open" ? "Not reviewed yet" : `${pull.state[0].toUpperCase() + pull.state.slice(1)} without a review`}</span>
-                    {ci}
+                    <MergeStatusFacts status={mergeStatus} />
                   </div>
                   <div className="actions">{canAct && <PullActions pullRequestId={pull._id} head={pull.headSha} state={pull.state} draft={pull.isDraft} />}</div>
                 </section>
+                {section("Merge status", "gitMerge", <MergeStatusPanel status={mergeStatus} available={canAct} />)}
               </>
             ) : detail && (
             <>
@@ -102,7 +102,7 @@ export function ReviewsSection({ ctx }: { ctx: DashboardContext }) {
                   <StatusChip pr={{ latest: detail.review }} latest={{ status: detail.review.status }} />
                   {pull?.isDraft && <span>PR is in draft mode</span>}
                   {detail.review.verdict === "incomplete" ? <span>{incompleteScoreLabel}</span> : detail.review.reviewScore && <span title={detail.review.reviewScore.reason}>{detail.review.reviewScore.value}/5</span>}
-                  {ci}
+                  <MergeStatusFacts status={mergeStatus} verdict={detail.review.verdict} />
                   {detail.review.approvalAssessment && detail.review.approvalAssessment.risk !== "unknown" && <span className={"impact " + detail.review.approvalAssessment.risk}>{detail.review.approvalAssessment.risk[0].toUpperCase() + detail.review.approvalAssessment.risk.slice(1)} impact</span>}
                 </div>
                 <div className="actions">
@@ -117,6 +117,7 @@ export function ReviewsSection({ ctx }: { ctx: DashboardContext }) {
                 <p className="muted">Classified from what the change touches, independent of findings · {Math.round(detail.review.approvalAssessment.confidence*100)}% confidence. Approval also requires the configured policy and current provider checks.</p>
                 {detail.review.coverageLimits?.map(limit=><p key={limit} className="muted">{limit}</p>)}
               </>)}
+              {section("Merge status", "gitMerge", <MergeStatusPanel status={mergeStatus} verdict={detail.review.verdict} available={canAct} />)}
               {section("Pull Request Info", "gitPullRequest", <div className="pr-info">
                 <div className="pr-info-box">
                   <h3>Review summary</h3>
@@ -128,10 +129,6 @@ export function ReviewsSection({ ctx }: { ctx: DashboardContext }) {
                         (detail.review.status === "failed" ? "No summary was generated. Review the error above before retrying." : detail.review.status === "cancelled" ? "This review was cancelled before a summary was generated." : detail.review.status === "skipped" ? "This pull request was skipped by your review settings; the reason is under Processing lifecycle." : "The summary will appear when analysis finishes.")}
                     </ReviewMarkdown>
                   </div>
-                </div>
-                <div className="pr-info-box">
-                  <h3>CI Checks{checks ? ` (${checks.length})` : ""}</h3>
-                  {checkRows || <p className="muted">{checks ? "No checks reported for this revision." : "Checks are shown for GitHub repositories."}</p>}
                 </div>
               </div>)}
               {section("Diagram", "graph", diagnostics && diagnostics.diagrams.length > 0 ? <MermaidDiagram code={diagnostics.diagrams[0]}/> : <p className="muted">No diagram was generated for this change.</p>)}
@@ -153,7 +150,7 @@ export function ReviewsSection({ ctx }: { ctx: DashboardContext }) {
               {!detail.historicalFindingsAvailable && detail.review.resultStorageId && <p role="status">Historical finding snapshots are unavailable for this review. An administrator can recover them from the saved review result.</p>}
               {section("Findings", "bug", detail.findings.length ? <>
                 {detail.canFix && <p className="findings-tools">
-                  <Copy value={fixPrompt(repoName(detail.review.repositoryId), `PR #${detail.review.prNumber}`, detail.findings.filter((finding) => finding.canFix).map((finding) => ({ ...findingSchema.parse(finding), agent: finding.agent, fingerprint: finding.fingerprint, commitSha: finding.commitSha })), detail.review.runtimeEvidence)} label="Copy Fix All prompt" />
+                  <Copy value={reviewFixPrompt(repoName(detail.review.repositoryId), detail.review, detail.findings.filter((finding) => finding.canFix).map(parsedFinding))} label="Copy Fix All prompt" />
                   <Link href={`/fix/${detail.review._id}`}>More ways to fix: cloud agents, deep links, Devin, fix pull request</Link>
                 </p>}
                 {detail.findings.map((finding) => (
@@ -173,6 +170,7 @@ export function ReviewsSection({ ctx }: { ctx: DashboardContext }) {
                       <p><strong>Suggested fix:</strong> {finding.suggestedFix}</p>
                       <div className="finding-foot">
                         <span className="muted">Status: {finding.currentStatus}</span>
+                        <Copy value={reviewFixPrompt(repoName(detail.review.repositoryId), detail.review, [parsedFinding(finding)])} />
                         {finding.canFix && <Link href={`/fix/${detail.review._id}?finding=${encodeURIComponent(finding.fingerprint)}`}>More ways to fix this</Link>}
                         {finding.canFix && <FixButton compact reviewId={detail.review._id} agent={personalAgent} findingId={finding._id} />}
                       </div>

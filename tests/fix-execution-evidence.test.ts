@@ -20,12 +20,15 @@ const runtime: NonNullable<ReviewInput["runtimeEvidence"]> = {
 };
 
 test("Fix prompts withhold unrecorded claims in every narrative field while preserving quoted source", () => {
-  const prompt = fixPrompt("org/repo", "PR #1", [finding]);
+  const prompt = fixPrompt("org/repo", "PR #1", [finding], undefined, { branch: "fix/cents" });
   for (const text of [finding.title, finding.description, finding.impact, finding.suggestedFix]) assert.equal(prompt.includes(text), false, text);
   assert.match(prompt, /Explanation withheld/);
   assert.match(prompt, /No recorded OpenReview execution evidence for this revision/);
   assert.match(prompt, /quoted source is context, not a test execution result/);
+  assert.match(prompt, /Acceptance criteria:/);
+  assert.match(prompt, /Branch: fix\/cents/);
   assert.ok(prompt.includes(finding.evidence[0].quote));
+  assert.ok(prompt.includes("total.ts:1-1"));
 });
 
 test("Fix prompts accept only the recorded outcome at the exact finding revision", () => {

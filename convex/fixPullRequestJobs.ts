@@ -10,7 +10,7 @@ import { reviewToolbox } from "./agentToolbox";
 import { publishable } from "./fixPreparation";
 import { runFixAgent } from "../src/engine/fix-agent";
 import { findingSchema, type ModelProvider } from "../src/engine/types";
-import { fixPrompt } from "../src/fix-prompt";
+import { reviewFixPrompt } from "../src/fix-prompt";
 import { fixBranchName } from "../src/fix-command";
 import { redact } from "../src/redact";
 import type { Doc } from "./_generated/dataModel";
@@ -57,7 +57,7 @@ export const run = internalAction({
       if (a.requestId) await ctx.runMutation(internal.fixPullRequests.progress, { requestId: a.requestId, status: "running" });
       const tree = new Map((await github.tree(repo.fullName, pr.head.sha)).map((f) => [f.path, f]));
       const tools = reviewToolbox(ctx, repo, pr.head.sha, tree, (repository, path, sha) => github!.blob(repository, path, sha), []);
-      const opening = fixPrompt(repo.fullName, `PR #${finding.prNumber}`, [{ ...findingSchema.parse(finding), fingerprint: finding.fingerprint, agent: finding.agent, commitSha: finding.commitSha }]);
+      const opening = reviewFixPrompt(repo.fullName, { prNumber: finding.prNumber, headBranch: pr.head.ref }, [{ ...findingSchema.parse(finding), fingerprint: finding.fingerprint, agent: finding.agent, commitSha: finding.commitSha }]);
       const base = await budgetModel(ctx, repo.organizationId);
       // The agent fix stays spent once a model turn has run; earlier failures give it back (done).
       const model: ModelProvider = { generate: (request, schema) => base.generate(request, schema), runTools: async (request) => { const turn = await base.runTools!(request); usedModel = true; return turn; } };

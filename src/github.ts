@@ -12,6 +12,7 @@ import {commentRange} from "./engine/patch-lines";
 import { fetchActionsHistory, type ActionsHistoryOptions } from "./ci-audit-github";
 import {findingComment} from "./review-summary";
 import {compactLayout,disclosureLayout,threadLinks,withDescriptionSummary,withoutDescriptionSummary} from "./summary-layout";
+import {githubMergeStatus,type MergeStatusSnapshot} from "./merge-status";
 
 export function verifyWebhook(
   body: string,
@@ -289,6 +290,68 @@ export class Github {
       ...runs.check_runs.map(c=>({name:c.name,status:c.status,conclusion:c.conclusion,url:c.html_url??undefined,description:undefined as string|undefined})),
       ...statuses.filter(s=>!seen.has(s.context)&&Boolean(seen.add(s.context))).map(s=>({name:s.context,status:s.state==="pending"?"in_progress":"completed",conclusion:s.state==="pending"?null:s.state,url:s.target_url??undefined,description:s.description??undefined})),
     ];
+  }
+  // Dashboard merge-status panel: mergeability, required reviews, latest human reviews and CI. Read-only.
+  async mergeStatus(repository:string,number:number):Promise<MergeStatusSnapshot>{
+    if(!Number.isSafeInteger(number)||number<1)throw new Error("Invalid pull request identity");
+    const prefix=`/repos/${repository}`;
+    const pr=await this.request(`${prefix}/pulls/${number}`,z.object({
+      number:z.number(),
+      state:z.string(),
+      draft:z.boolean(),
+      mergeable:z.boolean().nullable(),
+      mergeable_state:z.string(),
+      head:z.object({sha:z.string(),ref:z.string()}),
+      base:z.object({ref:z.string()}),
+      requested_reviewers:z.array(z.object({login:z.string()})).nullish(),
+      requested_teams:z.array(z.object({slug:z.string(),name:z.string().optional()})).nullish(),
+    }));
+    if(pr.number!==number)throw new Error("GitHub change identity mismatch");
+    const [checks,reviews,requiredApprovals]=await Promise.all([
+      /^[a-f0-9]{40}$/.test(pr.head.sha)?this.checks(repository,pr.head.sha):Promise.resolve([]),
+      this.paginate(`${prefix}/pulls/${number}/reviews`,z.object({id:z.number(),state:z.string(),user:z.object({login:z.string(),type:z.string()})})),
+      this.requiredApprovingReviews(repository,pr.base.ref),
+    ]);
+    const requested=[
+      ...(pr.requested_reviewers??[]).map(r=>r.login),
+      ...(pr.requested_teams??[]).map(t=>t.name?`${t.name} team`:`${t.slug} team`),
+    ];
+    return githubMergeStatus({mergeable:pr.mergeable,mergeableState:pr.mergeable_state,draft:pr.draft,checks,reviews,requestedReviewers:requested,requiredApprovals});
+  }
+  // Required approving-review count from rulesets and classic branch protection. A 403 is "unknown",
+  // never "zero required": the dashboard must not hide a gate the App cannot read.
+  private async requiredApprovingReviews(repository:string,branch:string):Promise<{required:number|null;known:boolean}>{
+    const prefix=`/repos/${repository}`;
+    const rules=await this.paginate(`${prefix}/rules/branches/${encodeURIComponent(branch)}`,z.object({type:z.string(),parameters:z.unknown().optional()})).catch(error=>{
+      if(error instanceof GithubApiError&&error.planRestricted)return [];
+      if(error instanceof GithubApiError&&[403,404].includes(error.status))return "unknown" as const;
+      throw error;
+    });
+    let required=0,readable=false,incomplete=false;
+    if(rules==="unknown")incomplete=true;
+    else {
+      readable=true;
+      for(const rule of rules){
+        if(rule.type!=="pull_request")continue;
+        const parameters=z.object({required_approving_review_count:z.number().int().nonnegative().optional()}).safeParse(rule.parameters);
+        if(parameters.success&&parameters.data.required_approving_review_count!==undefined)required=Math.max(required,parameters.data.required_approving_review_count);
+      }
+    }
+    const protection=await this.request(`${prefix}/branches/${encodeURIComponent(branch)}/protection`,z.object({
+      required_pull_request_reviews:z.object({required_approving_review_count:z.number().int().nonnegative()}).nullable().optional(),
+    })).catch(error=>{
+      if(error instanceof GithubApiError&&error.status===404)return "unprotected" as const;
+      if(error instanceof GithubApiError&&error.status===403)return "unknown" as const;
+      throw error;
+    });
+    if(protection==="unknown")incomplete=true;
+    else {
+      readable=true;
+      if(protection!=="unprotected")required=Math.max(required,protection.required_pull_request_reviews?.required_approving_review_count??0);
+    }
+    // A 403 is unknown, never a claimed zero: only report 0 when every readable source actually said 0.
+    if(!readable || (incomplete && required===0))return {required:null,known:false};
+    return {required,known:true};
   }
   // The pull request conversation for the dashboard: comments, reviews, and review threads with resolved state.
   async discussion(repository:string,number:number){

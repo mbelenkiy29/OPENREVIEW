@@ -1,15 +1,21 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { agentLinks, agentRepoContext, codexPromptCap } from "../src/agent-links";
-import { fixPrompt } from "../src/fix-prompt";
+import { fixPrompt, reviewFixPrompt } from "../src/fix-prompt";
 import type { Finding } from "../src/engine/types";
 
 const finding = { title: "Totals become dollars", description: "total() divides cents by 100.", severity: "high", confidence: 0.93, category: "correctness", filePath: "src/cart.ts", startLine: 2, endLine: 3, evidence: [{ filePath: "src/cart.ts", startLine: 2, quote: "return (cents * qty) / 100;" }], impact: "Customers are undercharged.", suggestedFix: "Keep integer cents.", symbol: "total", agent: "correctness", fingerprint: "fp1", commitSha: "a".repeat(40) } as unknown as Finding;
 
 test("the portable fix prompt names the repository, revision, location and evidence without claiming execution", () => {
-  const prompt = fixPrompt("acme/shop", "PR #7", [finding]);
-  for (const part of ["acme/shop", "PR #7", "Totals become dollars [high, 93%]", "Commit: " + "a".repeat(40), "src/cart.ts:2-3", "return (cents * qty) / 100;", "No recorded OpenReview execution evidence for this revision."]) assert.ok(prompt.includes(part), part);
-  assert.doesNotMatch(prompt, /tests (passed|ran)/i);
+  const prompt = fixPrompt("acme/shop", "PR #7", [finding], undefined, { branch: "feature/totals" });
+  for (const part of ["acme/shop", "PR #7", "Branch: feature/totals", "Totals become dollars [high, 93%]", "Commit: " + "a".repeat(40), "src/cart.ts:2-3", "return (cents * qty) / 100;", "No recorded OpenReview execution evidence for this revision.", "Acceptance criteria:", "The defect at src/cart.ts:2-3 is resolved in acme/shop on feature/totals"]) assert.ok(prompt.includes(part), part);
+  assert.doesNotMatch(prompt, /tests passed/i);
+  assert.match(prompt, /Do not claim tests ran unless you report the actual command and outcome/);
+});
+
+test("reviewFixPrompt is a self-contained coding-agent handoff with repo, branch, location and acceptance criteria", () => {
+  const prompt = reviewFixPrompt("acme/shop", { prNumber: 7, headBranch: "feature/totals" }, [finding]);
+  for (const part of ["Repository: acme/shop", "Branch: feature/totals", "Pull request: PR #7", "src/cart.ts:2-3", "return (cents * qty) / 100;", "Acceptance criteria:"]) assert.ok(prompt.includes(part), part);
 });
 
 test("agent links use only the officially documented schemes, encode the prompt and add the repository", () => {

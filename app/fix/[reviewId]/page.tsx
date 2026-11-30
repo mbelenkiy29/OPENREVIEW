@@ -7,7 +7,7 @@ import Link from "next/link";
 import { Copy } from "../../dashboard/live";
 import { AgentLinks } from "../../dashboard/agent-links";
 import { devinHandoff } from "../../../src/agent-links";
-import { fixPrompt } from "../../../src/fix-prompt";
+import { reviewFixPrompt } from "../../../src/fix-prompt";
 import { findingSchema } from "../../../src/engine/types";
 import { cloudAgentIds, cloudAgents, cloudComment, isLocalAgent, type CloudAgent } from "../../../src/fix-agents";
 import { startCloudFix } from "../../dashboard/actions";
@@ -29,7 +29,7 @@ export default async function Fix({params,searchParams}:{params:Promise<{reviewI
  // The same portable prompt the bridge would send, for copy or an official agent deep link.
  const eligible=(selected?[selected]:detail.findings).filter(f=>f.canFix);
  const repository=(await backend().query(api.repositories.list,{token,organizationId:detail.review.organizationId}).catch(()=>[])).find(r=>r._id===detail.review.repositoryId);
- const prompt=fixPrompt(repository?.fullName??"the repository",`PR #${detail.review.prNumber}`,eligible.map(f=>({...findingSchema.parse(f),agent:f.agent,fingerprint:f.fingerprint,commitSha:f.commitSha})),detail.review.runtimeEvidence);
+ const prompt=reviewFixPrompt(repository?.fullName??"the repository",detail.review,eligible.map(f=>({...findingSchema.parse(f),agent:f.agent,fingerprint:f.fingerprint,commitSha:f.commitSha})));
  const fixable=selected?selected.canFix:detail.canFix;
  const cloud=fixPr.github&&fixable?<CloudAgentSection reviewId={detail.review._id} findingId={selected?._id} finding={selected?.fingerprint} preferred={personal.cloudAgent} prompt={prompt}/>:null;
  return <main id="main" className="narrow"><Link className="brand" href="/dashboard">OpenReview</Link><h1>{selected?selected.title:"Fix review findings"}</h1><p>PR #{detail.review.prNumber} · revision {detail.review.headSha.slice(0,8)}</p>

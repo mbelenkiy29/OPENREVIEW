@@ -191,14 +191,15 @@ export async function loadDashboard({
   if (pullDetailId && pull?.latest) redirect(`/dashboard/pulls/${pull.latest._id}`);
   const visibleRules=rulesPage?.page??[];
   const knowledge = knowledgeState.results;
-  const [checks, semantic, conventions] = await Promise.all([
-    // Live CI for the open pull request (GitHub and GitHub Enterprise); a provider error just hides the panel.
-    pull ? backend().action(api.pullInsights.checks, { token: user.token, pullRequestId: pull._id }).catch(() => null) : null,
+  const [mergeStatus, semantic, conventions] = await Promise.all([
+    // Live merge status for the open pull request (GitHub and GitHub Enterprise); a provider error just hides the panel.
+    pull ? backend().action(api.pullInsights.mergeStatus, { token: user.token, pullRequestId: pull._id }).catch(() => null) : null,
     repoSettings ? backend().query(api.embeddings.status, { token: user.token, repositoryId: repoSettings.repo._id }) : null,
     repoSettings ? backend().query(api.conventions.list, { token: user.token, repositoryId: repoSettings.repo._id }) : [],
   ]);
+  const checks = mergeStatus?.checks ?? null;
   // Narrowed above: a dashboard always has a workspace.
   const workspace = organization as typeof organization & { _id: Id<"organizations"> };
-  return { kind: "dashboard" as const, page, active, aliases, apiKeys, locked, devinConfigured, mcpConnections, modelKey, conventions, data, detail, diagnostics, pull, checks, filters, findingsPage, issue, issuesPage, isAdmin, jar, joinRequests, knowledge, knowledgeState, organization: workspace, pendingInvitations, personalAgent, repoLabel, repoName, repoSettings, requestedRepository, reviewDetailId, route, ruleAssistant, ruleUsage, ruleView, rulesPage, savedTeam, scopes, section, selectedTeam, semantic, user, view, visibleFindings, visibleRules };
+  return { kind: "dashboard" as const, page, active, aliases, apiKeys, locked, devinConfigured, mcpConnections, modelKey, conventions, data, detail, diagnostics, pull, checks, mergeStatus, filters, findingsPage, issue, issuesPage, isAdmin, jar, joinRequests, knowledge, knowledgeState, organization: workspace, pendingInvitations, personalAgent, repoLabel, repoName, repoSettings, requestedRepository, reviewDetailId, route, ruleAssistant, ruleUsage, ruleView, rulesPage, savedTeam, scopes, section, selectedTeam, semantic, user, view, visibleFindings, visibleRules };
 }
 export type DashboardContext = Extract<Awaited<ReturnType<typeof loadDashboard>>, { kind: "dashboard" }>;
