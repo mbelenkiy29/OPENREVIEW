@@ -1,6 +1,9 @@
 /* The /ci page only: the repository check form and its result. Layout comes from the landing styles. */
 
 .ci-page .ci-check-band {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
   max-width: 880px;
   margin: 0 auto;
   padding: 24px 16px 64px;
@@ -24,6 +27,9 @@
 .ci-check-off {
   color: var(--muted);
   font-size: 14px;
+}
+.ci-check-off code {
+  white-space: nowrap;
 }
 .ci-check-error {
   color: var(--error);

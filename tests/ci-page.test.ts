@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { ciCheckEnabled, fetchActionsHistory, parseRepository } from "../src/ci-audit-github";
 import sitemap from "../app/sitemap";
 
@@ -64,4 +65,10 @@ test("a request that stalls past the deadline is aborted and the history read so
 
 test("the sitemap lists the CI page", () => {
   assert.ok(sitemap().some((entry) => new URL(entry.url).pathname === "/ci"));
+});
+
+test("the CLI example on the public CI page does not wrap mid-command", () => {
+  const css = readFileSync("app/ci/ci.css", "utf8");
+  assert.match(css, /\.ci-check-off code \{\n  white-space: nowrap;/);
+  assert.match(css, /\.ci-page \.ci-check-band \{\n  display: grid;\n  grid-template-columns: minmax\(0, 1fr\);/);
 });
