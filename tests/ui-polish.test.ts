@@ -69,6 +69,25 @@ test("dashboard errors and first-load keep portal chrome instead of an unstyled 
 test("the public 404 offers home and docs as buttons", () => {
   assert.match(notFound, /className="button primary"[^>]*href="\/"/);
   assert.match(notFound, /href="\/docs\/quickstart"/);
+  assert.doesNotMatch(notFound, /docs-layout/);
+});
+
+test("docs-layout uses named grid areas so pages without a docs nav never get an empty column or row", () => {
+  const desktop = css.slice(css.indexOf(".docs-layout {\n  display: grid"), css.indexOf(".docs-nav h2"));
+  assert.match(desktop, /grid-template-areas:\s*"header header"\s*"nav content"\s*"footer footer"/);
+  assert.match(desktop, /\.docs-layout > \.site-header \{ grid-area: header; \}/);
+  assert.match(desktop, /\.docs-layout > \.docs-nav \{ grid-area: nav; \}/);
+  assert.match(desktop, /\.docs-layout > main \{ grid-area: content; \}/);
+  assert.match(desktop, /\.docs-layout > \.site-footer \{ grid-area: footer; \}/);
+  assert.match(desktop, /\.docs-layout\.single \{\n  grid-template-columns: minmax\(0, 1fr\);\n  grid-template-areas:\s*"header"\s*"content"\s*"footer"/);
+  const comment = css.indexOf("/* Four tracks: header, nav, content, footer.");
+  const mobile = css.slice(css.lastIndexOf("@media (max-width: 760px)", comment), css.indexOf("@media (max-width: 620px)", comment));
+  assert.match(mobile, /grid-template-areas:\s*"header"\s*"nav"\s*"content"\s*"footer"/);
+  assert.match(mobile, /\.docs-layout\.single \{\n    grid-template-rows: auto 1fr auto;\n    grid-template-areas:\s*"header"\s*"content"\s*"footer"/);
+  assert.match(mobile, /\.docs-nav \{\n    border-right: none;\n    border-bottom: 1px solid var\(--line\);\n    max-height: min\(40vh, 280px\)/);
+  assert.match(readFileSync("app/legal.tsx", "utf8"), /className="docs-layout single"/);
+  assert.match(readFileSync("app/changelog/page.tsx", "utf8"), /className="docs-layout single"/);
+  assert.match(readFileSync("app/compare/[slug]/page.tsx", "utf8"), /className="docs-layout single compare-page"/);
 });
 
 test("legal pages wrap markdown tables in ScrollTable so they scroll instead of stretching the page", () => {
