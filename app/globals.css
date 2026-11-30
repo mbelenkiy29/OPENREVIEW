@@ -1961,6 +1961,69 @@ form.pull-actions {
 .checks .meta {
   display: block;
 }
+.merge-status-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0 0 16px;
+}
+.merge-status-card {
+  min-width: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+}
+.merge-status-card h3,
+.merge-status-checks h3 {
+  margin: 0 0 8px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 400;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.merge-status-card .status-chip {
+  margin: 0 0 8px;
+}
+.merge-status-card p {
+  margin: 0;
+}
+.merge-status-blockers {
+  margin: 8px 0 0;
+  padding-left: 18px;
+  font-size: 13px;
+}
+.merge-status-checks {
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+}
+.merge-status-checks h3 {
+  margin: 0;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--line);
+}
+.merge-status-checks .checks,
+.merge-status-checks > p {
+  margin: 0;
+  padding: 0 14px;
+}
+.merge-status-checks > p {
+  padding: 14px;
+}
+@media (max-width: 960px) {
+  .merge-status-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 560px) {
+  .merge-status-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
 .check.passed {
   color: var(--success);
 }

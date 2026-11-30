@@ -7,7 +7,7 @@ import { requireContextReader, requireFindingReader } from "./repositoryContext"
 import { effectiveSettings } from "./scopes";
 import { rateLimit } from "./rateLimit";
 import { cloudAgentValidator } from "./schema";
-import { eligibleFixFinding, fixPrompt } from "../src/fix-prompt";
+import { eligibleFixFinding, reviewFixPrompt } from "../src/fix-prompt";
 import { findingSchema } from "../src/engine/types";
 
 // Handing findings to a cloud agent (Claude, Codex, Copilot, Cursor) by a pull request comment posted
@@ -37,7 +37,7 @@ export const prepare = mutation({
     await rateLimit(ctx, `cloud-handoff:${user._id}`, 20);
     if (repo.connectionId || review.nativeP4 || repo.installationId === undefined) throw new Error("Cloud agents start from GitHub pull request comments; this repository is not on the OpenReview GitHub App");
     const findings = await eligible(ctx, review, repo, user._id, a.findingId ? [a.findingId] : undefined);
-    const prompt = fixPrompt(repo.fullName, `PR #${review.prNumber}`, findings.map((f) => ({ ...findingSchema.parse(f), fingerprint: f.fingerprint, agent: f.agent, commitSha: f.commitSha })), review.runtimeEvidence);
+    const prompt = reviewFixPrompt(repo.fullName, review, findings.map((f) => ({ ...findingSchema.parse(f), fingerprint: f.fingerprint, agent: f.agent, commitSha: f.commitSha })));
     const now = Date.now();
     return ctx.db.insert("fixRequests", { kind: "cloud", userId: user._id, organizationId: review.organizationId, repositoryId: repo._id, reviewId: review._id, headSha: review.headSha, findingIds: findings.map((f) => f._id), agent: `cloud:${a.agent}`, prompt, status: "intent", expiresAt: now + intentMinutes * 60000, createdAt: now, updatedAt: now });
   },

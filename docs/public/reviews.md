@@ -59,6 +59,12 @@ With the Checks: read and write permission, each GitHub review has an "OpenRevie
 
 Incomplete and failed reviews never report success (`action_required`). A review that stops because a newer commit arrived ends neutral as "Superseded by a newer revision". To require the check on a protected branch, see [Make OpenReview a required check](required-check.md).
 
+## Dashboard merge status
+
+On a GitHub pull request, the dashboard Overview shows a **Merge status** panel next to the review: the latest CI check runs, whether GitHub reports conflicts, required approving reviews (and who has approved or requested changes), and the OpenReview verdict. Those four facts also appear as chips on the status card. Combined readiness is conflicts, then blocked, then waiting, then unknown, then ready; an OpenReview verdict of **Needs changes** or **Merge after fixes** can block even when GitHub is clean, and **Review incomplete** waits. The panel is a live read through the existing GitHub App client. It does not merge, approve, or request new App permissions. If the App cannot read required-review rules (HTTP 403), the approval count is shown as unknown rather than as zero required.
+
+On the Review tab, every finding has **Copy fix prompt**, and a completed review with eligible findings has **Copy Fix All prompt**. Both produce a self-contained prompt for a local coding agent (Cursor, Claude Code, Codex): repository, branch, `file:line`, quoted evidence, the finding, and acceptance criteria. See [Fix findings with an agent](fix-with-agents.md).
+
 ## When the plan blocks a review
 
 On the hosted cloud, if the workspace's plan does not cover another review, OpenReview posts one short comment on that pull request. The comment names no plan details and points admins to Organization Settings → Billing & Usage. Later blocked reviews on the same pull request stay quiet, and reviews requested from the dashboard never post one.

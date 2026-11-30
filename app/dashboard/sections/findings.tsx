@@ -2,7 +2,7 @@ import { findingSchema } from "../../../src/engine/types";
 import { repositoryDisplay } from "../../../src/provider-display";
 import Link from "next/link";
 
-import { fixPrompt } from "../../../src/fix-prompt";
+import { reviewFixPrompt } from "../../../src/fix-prompt";
 import { feedback } from "../actions";
 import { Copy } from "../live";
 import { FixButton } from "../fix-button";
@@ -37,7 +37,7 @@ export function FindingsSection({ ctx }: { ctx: DashboardContext }) {
         <button>Filter findings</button>
       </form>
       {keys.some((k) => k !== "team" && current[k]) && <Link className="button ghost" href={href(Object.fromEntries(keys.filter((k) => k !== "team").map((k) => [k, undefined])))}>Reset filters</Link>}
-      {eligible.length > 0 && <Copy label="Copy eligible tasks on this page" value={eligible.map((f) => fixPrompt(repoName(f.repositoryId), `PR #${f.prNumber}`, [{ ...findingSchema.parse(f), agent: f.agent, fingerprint: f.fingerprint, commitSha: f.commitSha }])).join("\n\n--- Next finding task: use its named repository, PR and revision ---\n\n")} />}
+      {eligible.length > 0 && <Copy label="Copy eligible tasks on this page" value={eligible.map((f) => reviewFixPrompt(repoName(f.repositoryId), { prNumber: f.prNumber }, [{ ...findingSchema.parse(f), agent: f.agent, fingerprint: f.fingerprint, commitSha: f.commitSha }])).join("\n\n--- Next finding task: use its named repository, PR and revision ---\n\n")} />}
     </div>
     <div className="findings-filters" key={`menus ${href()}`}>
       <FilterMenu icon="code" title="Repository" value={repository?.fullName ?? "All repositories"} fit options={[{ label: "All repositories", href: href({ repository: undefined }), current: !repository }, ...data.repositories.map((r) => ({ label: r.fullName, hint: repositoryDisplay(r), href: href({ repository: r._id }), current: r._id === repository?._id }))]} />
@@ -96,7 +96,7 @@ type ListedFinding = DashboardContext["visibleFindings"][number];
 // A finding's details and fix actions, shared by Bugs Caught and an issue's latest occurrence.
 export function FindingBody({ f, ctx }: { f: ListedFinding; ctx: DashboardContext }) {
   const { data, devinConfigured, personalAgent, repoName } = ctx;
-  const prompt = fixPrompt(repoName(f.repositoryId), `PR #${f.prNumber}`, [{ ...findingSchema.parse(f), agent: f.agent, fingerprint: f.fingerprint, commitSha: f.commitSha }]);
+  const prompt = reviewFixPrompt(repoName(f.repositoryId), { prNumber: f.prNumber }, [{ ...findingSchema.parse(f), agent: f.agent, fingerprint: f.fingerprint, commitSha: f.commitSha }]);
   return <>
     <p>{f.description}</p>
     {f.ruleId && <p className="muted">Rule: {data.rules.find((rule) => rule._id === f.ruleId)?.title ?? f.ruleId}</p>}

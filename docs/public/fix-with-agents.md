@@ -2,6 +2,8 @@
 
 Every finding OpenReview posts has a **Fix with …** link. It opens the finding's Fix page, which offers four ways to fix it. Your preferred one comes first: choose it under **Personal Settings → Review Settings**. A workspace admin sets the default for everyone else.
 
+On the dashboard Review tab you can copy a prompt without opening the Fix page. **Copy fix prompt** on a finding, or **Copy Fix All prompt** for the review, produces a self-contained task for Cursor, Claude Code or Codex: the repository, the pull request branch, `file:line`, quoted evidence, the finding, and acceptance criteria. Paste it into your agent. The prompt never claims tests ran unless the review recorded execution evidence. This is copy-only: OpenReview does not push, open a pull request, or grant new GitHub App write permissions.
+
 ## Cloud agents (GitHub)
 
 A cloud agent works in its vendor's infrastructure and starts from a pull request comment that mentions it. OpenReview posts that comment **as you**, through the OpenReview GitHub App, because these agents ignore comments from bots and only act for people who can push to the repository. GitHub shows the comment as yours, with the App's badge.

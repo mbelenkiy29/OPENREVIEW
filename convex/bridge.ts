@@ -6,7 +6,7 @@ import { authenticated, authorize, authorizeRepository, repositoryAccess, servic
 import { cloudAgentValidator, codingAgentValidator, handoffValidator } from "./schema";
 import { effectiveSettings } from "./scopes";
 import { rateLimit } from "./rateLimit";
-import { fixPrompt, eligibleFixFinding } from "../src/fix-prompt";
+import { reviewFixPrompt, eligibleFixFinding } from "../src/fix-prompt";
 import {p4FixAuthority,p4FixMetadata} from "./p4FixAuthority";
 import { findingSchema } from "../src/engine/types";
 import { resolveAgentChoice } from "../src/fix-agents";
@@ -93,7 +93,7 @@ export const createFix = mutation({args:{token:v.string(),reviewId:v.id("reviews
  const f=(await ctx.db.query("findings").withIndex("by_review",q=>q.eq("reviewId",r._id)).collect()).filter(f=>eligibleFixFinding(f,r,latest?._id,config.minimumConfidence)&&(!a.findingId||f._id===a.findingId));
  if(!f.length)throw new Error("No eligible unresolved findings at this revision");
  for(const finding of f)await requireFindingReader(ctx,user._id,finding);
- const prompt=fixPrompt(repo.fullName,`PR #${r.prNumber}`,f.map(f=>({...findingSchema.parse(f),fingerprint:f.fingerprint,agent:f.agent,commitSha:f.commitSha})),r.runtimeEvidence)+"\nDo not commit, push, merge, or mark issues resolved. Leave an inspectable diff and report test results."+(r.nativeP4?"\nThis is a native Perforce client. Do not submit a changelist, sync, unshelve, change client mappings, revert unrelated files or overwrite unrelated opened files. Limit any native action changes required by remediation to the reviewed target files. Preserve the prepared checkout and report native diffs and regression results.":"");
+ const prompt=reviewFixPrompt(repo.fullName,r,f.map(f=>({...findingSchema.parse(f),fingerprint:f.fingerprint,agent:f.agent,commitSha:f.commitSha})))+"\nDo not commit, push, merge, or mark issues resolved. Leave an inspectable diff and report test results."+(r.nativeP4?"\nThis is a native Perforce client. Do not submit a changelist, sync, unshelve, change client mappings, revert unrelated files or overwrite unrelated opened files. Limit any native action changes required by remediation to the reviewed target files. Preserve the prepared checkout and report native diffs and regression results.":"");
  return ctx.db.insert("fixRequests",{userId:user._id,organizationId:r.organizationId,repositoryId:repo._id,reviewId:r._id,headSha:r.headSha,findingIds:f.map(finding=>finding._id),agent:a.agent,prompt,status:"pending",expiresAt:Date.now()+5*60000,createdAt:Date.now(),updatedAt:Date.now()});
 }});
 async function pendingClaim(ctx:MutationCtx,a:{secret:string;hash:string;requestId:import("./_generated/dataModel").Id<"fixRequests">},checkFindings=true) {

@@ -2,7 +2,7 @@
 import {scopeSettingsFromForm} from "../../src/scope-settings-form";
 import { cookies } from "next/headers";
 import { revalidatePath } from "next/cache";
-import { fixPrompt } from "../../src/fix-prompt";
+import { reviewFixPrompt } from "../../src/fix-prompt";
 import { pullActionSchema } from "../../src/pull-actions";
 import { pullChatReturn, withSelectedContext } from "../../src/pull-chat";
 import { actionError, performPullAction, pullIntentCookie } from "../../src/pull-actions-server";
@@ -975,7 +975,7 @@ export async function bulkFixPrompt(reviewIds: string[]): Promise<string> {
  const { token } = await current();
  const details = await Promise.all(reviewIds.slice(0, 20).map((reviewId) => backend().query(api.reviews.detail, { token, reviewId: reviewId as Id<"reviews"> })));
  const repos = await backend().query(api.repositories.list, { token, organizationId: details[0]?.review.organizationId ?? ("" as Id<"organizations">) }).catch(() => []);
- return details.filter((d) => d.findings.some((f) => f.canFix)).map((d) => fixPrompt(repos.find((r) => r._id === d.review.repositoryId)?.fullName ?? "repository", `PR #${d.review.prNumber}`, d.findings.filter((f) => f.canFix).map((f) => ({ ...findingSchema.parse(f), agent: f.agent, fingerprint: f.fingerprint, commitSha: f.commitSha })), d.review.runtimeEvidence)).join("\n\n---\n\n");
+ return details.filter((d) => d.findings.some((f) => f.canFix)).map((d) => reviewFixPrompt(repos.find((r) => r._id === d.review.repositoryId)?.fullName ?? "repository", d.review, d.findings.filter((f) => f.canFix).map((f) => ({ ...findingSchema.parse(f), agent: f.agent, fingerprint: f.fingerprint, commitSha: f.commitSha })))).join("\n\n---\n\n");
 }
 // Merge, review, close and other pull request actions, sent as the developer. Without a fresh GitHub
 // user token the action waits in a sealed cookie while GitHub re-authorizes (silent once authorized).

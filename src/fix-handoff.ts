@@ -1,7 +1,7 @@
 import { api } from "../convex/_generated/api";
 import type { Id } from "../convex/_generated/dataModel";
 import { findingSchema } from "./engine/types";
-import { fixPrompt } from "./fix-prompt";
+import { reviewFixPrompt } from "./fix-prompt";
 import { backend } from "./server";
 
 // The portable fix prompt for a review (or one finding by fingerprint), built on the server from the
@@ -14,6 +14,6 @@ export async function fixHandoffPrompt(token: string, reviewId: Id<"reviews">, f
   if (!eligible.length) throw new Error("No findings in this review can be handed off");
   const repository = (await backend().query(api.repositories.list, { token, organizationId: detail.review.organizationId }).catch(() => [])).find((r) => r._id === detail.review.repositoryId);
   const name = repository?.fullName ?? "the repository";
-  const prompt = fixPrompt(name, `PR #${detail.review.prNumber}`, eligible.map((f) => ({ ...findingSchema.parse(f), agent: f.agent, fingerprint: f.fingerprint, commitSha: f.commitSha })), detail.review.runtimeEvidence);
+  const prompt = reviewFixPrompt(name, detail.review, eligible.map((f) => ({ ...findingSchema.parse(f), agent: f.agent, fingerprint: f.fingerprint, commitSha: f.commitSha })));
   return { prompt, title: `${selected ? selected.title : "Fix OpenReview findings"} (${name} #${detail.review.prNumber})` };
 }

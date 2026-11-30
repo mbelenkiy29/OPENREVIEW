@@ -17,7 +17,8 @@ _Last checked Nov 20, 2026. Competitor facts come from the public pages linked b
 | Code hosts | GitHub, GitHub Enterprise, GitLab, Azure DevOps, Bitbucket Cloud and Data Center, Gitea, Perforce | GitHub on all plans. GitHub Enterprise, GitLab Self-Managed, Bitbucket Data Center, Gitea and Perforce are listed under Enterprise |
 | Codebase understanding | Tree-sitter code graph across 12 languages, optional embeddings, specialist pipeline or tool-using agent | Graph index of the codebase with a swarm of agents |
 | Runtime validation | Opt-in generated reproduction tests run in an isolated runtime sandbox, attached to up to three verified findings | TREX runtime validation (beta, 3 credits per run) |
-| Agent and IDE tooling | CLI, remote and local MCP server, Claude Code and Codex plugins | Knowledge Base MCP, Greptile CLI, coding agent integrations |
+| Agent and IDE tooling | CLI, remote and local MCP server, Claude Code and Codex plugins. Dashboard **Copy fix prompt** / **Copy Fix All prompt** for a local coding agent | Knowledge Base MCP, Greptile CLI, coding agent integrations |
+| PR merge status in the product | Dashboard Overview combines CI checks, merge conflicts, required approvals and the OpenReview verdict (GitHub App, read-only) | Greptile’s PR inbox (announced 9 Nov 2026) combines CI, conflicts, approvals and review status |
 | Customers and scale | New. No public customer list | Claims 22,000+ teams on its home page |
 
 ## Where OpenReview is a good fit
