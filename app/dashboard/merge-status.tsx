@@ -17,6 +17,8 @@ const readinessChip: Record<MergeReadiness, [string, IconName]> = {
   waiting: ["pending", "circleNotch"],
   conflicts: ["failed", "warning"],
   unknown: ["", "circleDashed"],
+  closed: ["", "gitPullRequest"],
+  merged: ["completed", "gitMerge"],
 };
 
 function chip(kind: string, icon: IconName, label: string, key?: string) {
@@ -36,16 +38,17 @@ function checkRows(checks: MergeCheck[]) {
 }
 
 function approvalsLabel(status: MergeStatusSnapshot) {
-  const { required, requiredKnown, approved, changesRequested } = status.approvals;
+  const { required, requiredKnown, incomplete, approved, changesRequested } = status.approvals;
   if (changesRequested.length) return `${changesRequested.length} requested changes`;
   if (!requiredKnown || required === null) return approved.length ? `${approved.length} approval${approved.length === 1 ? "" : "s"}` : "Approvals unknown";
-  return `${approved.length} of ${required} approval${required === 1 ? "" : "s"}`;
+  const noun = required === 1 ? "approval" : "approvals";
+  return incomplete ? `${approved.length} of at least ${required} ${noun}` : `${approved.length} of ${required} ${noun}`;
 }
 
 function approvalsTone(status: MergeStatusSnapshot): [string, IconName] {
-  const { required, requiredKnown, approved, changesRequested } = status.approvals;
+  const { required, requiredKnown, incomplete, approved, changesRequested } = status.approvals;
   if (changesRequested.length) return ["failed", "x"];
-  if (!requiredKnown || required === null) return approved.length ? ["completed", "check"] : ["", "circleDashed"];
+  if (!requiredKnown || required === null || incomplete) return approved.length ? ["pending", "circleNotch"] : ["", "circleDashed"];
   if (required === 0) return ["completed", "check"];
   return approved.length >= required ? ["completed", "check"] : ["pending", "circleNotch"];
 }
@@ -76,7 +79,12 @@ export function MergeStatusFacts({
     const failing = status.checks.filter(checkFailed).length;
     const running = status.checks.some(checkRunning);
     facts.push(chip(failing ? "failed" : running ? "pending" : status.checks.length ? "completed" : "", failing ? "x" : running ? "circleNotch" : status.checks.length ? "check" : "circleDashed", ciLabel(status.checks), "ci"));
-    facts.push(chip(status.mergeability.conflicts ? "failed" : status.mergeability.computing ? "pending" : "completed", status.mergeability.conflicts ? "warning" : status.mergeability.computing ? "circleNotch" : "gitMerge", status.mergeability.conflicts ? "Conflicts" : status.mergeability.computing ? "Checking mergeability" : status.mergeability.draft ? "Draft" : "No conflicts", "merge"));
+    facts.push(chip(
+      status.prState === "merged" ? "completed" : status.prState === "closed" ? "" : status.mergeability.conflicts ? "failed" : status.mergeability.computing ? "pending" : "completed",
+      status.prState === "closed" ? "gitPullRequest" : status.mergeability.conflicts ? "warning" : status.mergeability.computing ? "circleNotch" : "gitMerge",
+      status.prState === "merged" ? "Merged" : status.prState === "closed" ? "Closed" : status.mergeability.conflicts ? "Conflicts" : status.mergeability.computing ? "Checking mergeability" : status.mergeability.draft ? "Draft" : "No conflicts",
+      "merge",
+    ));
     facts.push(<ApprovalsChip key="approvals" status={status} />);
   }
   if (verdict) facts.push(chip(verdict === "ready" ? "completed" : verdict === "incomplete" ? "pending" : "failed", verdict === "ready" ? "check" : verdict === "incomplete" ? "circleDashed" : "warning", verdictLabels[verdict], "verdict"));
@@ -86,10 +94,12 @@ export function MergeStatusFacts({
 export function MergeStatusPanel({
   status,
   verdict,
+  staleVerdict,
   available,
 }: {
   status: MergeStatusSnapshot | null;
   verdict?: Verdict;
+  staleVerdict?: boolean;
   available: boolean;
 }) {
   const github = status?.readiness ?? "unknown";
@@ -108,8 +118,11 @@ export function MergeStatusPanel({
         <article className="merge-status-card">
           <h3>Conflicts</h3>
           {!status ? <p className="muted">{available ? "Could not read mergeability from GitHub." : `Mergeability is ${githubOnly}`}</p>
-            : chip(status.mergeability.conflicts ? "failed" : status.mergeability.computing ? "pending" : "completed", status.mergeability.conflicts ? "warning" : status.mergeability.computing ? "circleNotch" : "gitMerge",
-              status.mergeability.conflicts ? "Conflicts with the base branch" : status.mergeability.computing ? "GitHub is still computing mergeability" : status.mergeability.draft ? "Draft · not merged" : "No conflicts")}
+            : chip(
+              status.prState === "merged" ? "completed" : status.prState === "closed" ? "" : status.mergeability.conflicts ? "failed" : status.mergeability.computing ? "pending" : "completed",
+              status.prState === "closed" ? "gitPullRequest" : status.mergeability.conflicts ? "warning" : "gitMerge",
+              status.prState === "merged" ? "Merged" : status.prState === "closed" ? "Closed" : status.mergeability.conflicts ? "Conflicts with the base branch" : status.mergeability.computing ? "GitHub is still computing mergeability" : status.mergeability.draft ? "Draft · not merged" : "No conflicts",
+            )}
         </article>
         <article className="merge-status-card">
           <h3>Approvals</h3>
@@ -118,14 +131,15 @@ export function MergeStatusPanel({
               <ApprovalsChip status={status} />
               {status.approvals.approved.length > 0 && <p className="muted">Approved by {status.approvals.approved.join(", ")}</p>}
               {status.approvals.requested.length > 0 && <p className="muted">Requested: {status.approvals.requested.join(", ")}</p>}
-              {!status.approvals.requiredKnown && <p className="muted">The App cannot read required-review rules for this branch, so the count may be incomplete.</p>}
+              {(status.approvals.incomplete || !status.approvals.requiredKnown) && <p className="muted">The App cannot read every required-review rule for this branch, so the count may be a lower bound.</p>}
             </>}
         </article>
         <article className="merge-status-card">
           <h3>OpenReview</h3>
           {verdict ? chip(verdict === "ready" ? "completed" : verdict === "incomplete" ? "pending" : "failed", verdict === "ready" ? "check" : verdict === "incomplete" ? "circleDashed" : "warning", verdictLabels[verdict])
+            : staleVerdict ? <p className="muted">OpenReview last reviewed a different revision. Re-review this head to include a verdict in merge status.</p>
             : <p className="muted">No OpenReview verdict yet.</p>}
-          <p className="muted">Computed from the score, unresolved findings and coverage. It does not merge the pull request.</p>
+          <p className="muted">Computed from the score, unresolved findings and coverage of the reviewed revision. It does not merge the pull request.</p>
         </article>
       </div>
       <div className="merge-status-checks">

@@ -18,6 +18,7 @@ import { CatalogReview } from "../catalog-sync";
 import { RuntimeReview, ApprovalReview } from "../runtime";
 import { CodeTab } from "../code-tab";
 import { MergeStatusFacts, MergeStatusPanel } from "../merge-status";
+import { mergeVerdict } from "../../../src/merge-status";
 import { when, ago } from "./shared";
 import { findingCounts } from "../../../src/priority";
 import { SubNav } from "../tabs";
@@ -29,7 +30,11 @@ export function ReviewsSection({ ctx }: { ctx: DashboardContext }) {
   const sep = <span className="sep" aria-hidden>·</span>;
   const diffStats = pull && <>{pull.changedFiles !== undefined && <>{sep}{pull.changedFiles} {pull.changedFiles === 1 ? "file" : "files"}</>}{pull.additions !== undefined && <>{sep}<span className="chip diffstat"><span className="add">+{pull.additions.toLocaleString("en-US")}</span> <span className="del">−{(pull.deletions ?? 0).toLocaleString("en-US")}</span></span></>}</>;
   // Dashboard actions go to GitHub.com as the developer; other providers keep their own UI for them.
-  const canAct = Boolean(pull && !data.repositories.find((r) => r._id === pull.repositoryId)?.connectionId);
+  const pullRepo = data.repositories.find((r) => r._id === (pull?.repositoryId ?? detail?.review.repositoryId));
+  const canAct = Boolean(pull && !pullRepo?.connectionId);
+  const mergeStatusAvailable = pullRepo?.provider?.kind?.startsWith("github") === true;
+  const liveVerdict = mergeVerdict(mergeStatus, detail?.review.headSha, detail?.review.verdict);
+  const staleVerdict = Boolean(detail?.review.verdict && mergeStatus && !liveVerdict);
   const counts = detail ? findingCounts(detail.findings) : {};
   const fixable = detail ? detail.findings.filter((f) => f.canFix).length : 0;
   const tab = filters.tab === "activity" ? "discussion" : ["review", "code", "discussion"].includes(filters.tab ?? "") ? filters.tab : filters.diff === "1" ? "code" : "overview";
@@ -68,7 +73,7 @@ export function ReviewsSection({ ctx }: { ctx: DashboardContext }) {
                   </div>
                   <div className="actions">{canAct && <PullActions pullRequestId={pull._id} head={pull.headSha} state={pull.state} draft={pull.isDraft} />}</div>
                 </section>
-                {section("Merge status", "gitMerge", <MergeStatusPanel status={mergeStatus} available={canAct} />)}
+                {section("Merge status", "gitMerge", <MergeStatusPanel status={mergeStatus} available={mergeStatusAvailable} />)}
               </>
             ) : detail && (
             <>
@@ -102,7 +107,7 @@ export function ReviewsSection({ ctx }: { ctx: DashboardContext }) {
                   <StatusChip pr={{ latest: detail.review }} latest={{ status: detail.review.status }} />
                   {pull?.isDraft && <span>PR is in draft mode</span>}
                   {detail.review.verdict === "incomplete" ? <span>{incompleteScoreLabel}</span> : detail.review.reviewScore && <span title={detail.review.reviewScore.reason}>{detail.review.reviewScore.value}/5</span>}
-                  <MergeStatusFacts status={mergeStatus} verdict={detail.review.verdict} />
+                  <MergeStatusFacts status={mergeStatus} verdict={liveVerdict} />
                   {detail.review.approvalAssessment && detail.review.approvalAssessment.risk !== "unknown" && <span className={"impact " + detail.review.approvalAssessment.risk}>{detail.review.approvalAssessment.risk[0].toUpperCase() + detail.review.approvalAssessment.risk.slice(1)} impact</span>}
                 </div>
                 <div className="actions">
@@ -117,7 +122,7 @@ export function ReviewsSection({ ctx }: { ctx: DashboardContext }) {
                 <p className="muted">Classified from what the change touches, independent of findings · {Math.round(detail.review.approvalAssessment.confidence*100)}% confidence. Approval also requires the configured policy and current provider checks.</p>
                 {detail.review.coverageLimits?.map(limit=><p key={limit} className="muted">{limit}</p>)}
               </>)}
-              {section("Merge status", "gitMerge", <MergeStatusPanel status={mergeStatus} verdict={detail.review.verdict} available={canAct} />)}
+              {section("Merge status", "gitMerge", <MergeStatusPanel status={mergeStatus} verdict={liveVerdict} staleVerdict={staleVerdict} available={mergeStatusAvailable} />)}
               {section("Pull Request Info", "gitPullRequest", <div className="pr-info">
                 <div className="pr-info-box">
                   <h3>Review summary</h3>

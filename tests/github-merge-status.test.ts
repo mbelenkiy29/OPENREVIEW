@@ -29,6 +29,9 @@ test("mergeStatus reads mergeability, checks, human reviews and required approva
   });
   const status = await github.mergeStatus("o/r", 7);
   assert.equal(status.readiness, "ready");
+  assert.equal(status.headSha, head);
+  assert.equal(status.prState, "open");
+  assert.equal(status.approvals.incomplete, false);
   assert.equal(status.mergeability.conflicts, false);
   assert.deepEqual(status.approvals.approved, ["alice"]);
   assert.equal(status.approvals.required, 1);
@@ -58,6 +61,7 @@ test("mergeStatus treats unread required-review rules as unknown instead of zero
   const status = await github.mergeStatus("o/r", 7);
   assert.equal(status.approvals.requiredKnown, false);
   assert.equal(status.approvals.required, null);
+  assert.equal(status.approvals.incomplete, true);
   assert.equal(status.readiness, "blocked");
 });
 
@@ -85,10 +89,12 @@ test("mergeStatus keeps a readable required-review count when the other source i
   const fromProtection = await github.mergeStatus("o/r", 7);
   assert.equal(fromProtection.approvals.required, 1);
   assert.equal(fromProtection.approvals.requiredKnown, true);
+  assert.equal(fromProtection.approvals.incomplete, true);
   rulesForbidden = false;
   const fromRules = await github.mergeStatus("o/r", 7);
   assert.equal(fromRules.approvals.required, 2);
   assert.equal(fromRules.approvals.requiredKnown, true);
+  assert.equal(fromRules.approvals.incomplete, true);
 });
 
 test("mergeStatus records dirty mergeable_state as conflicts", async (t) => {
@@ -109,4 +115,35 @@ test("mergeStatus records dirty mergeable_state as conflicts", async (t) => {
   assert.equal(status.readiness, "conflicts");
   assert.equal(status.approvals.required, 0);
   assert.equal(status.approvals.requiredKnown, true);
+  assert.equal(status.approvals.incomplete, false);
+});
+
+const prFixture = (body: Record<string, unknown>) => ({
+  number: 7, draft: false, mergeable: true, mergeable_state: "clean",
+  head: { sha: head, ref: "feature" }, base: { ref: "main" },
+  ...body,
+});
+
+test("mergeStatus records merged and closed pull requests", async (t) => {
+  const github = new Github("fixture");
+  let merged = true;
+  t.mock.method(github, "request", async (path: string, schema: z.ZodType) => {
+    if (path === "/repos/o/r/pulls/7") return schema.parse(prFixture(merged
+      ? { state: "closed", merged: true, merged_at: "2026-11-09T00:00:00Z" }
+      : { state: "closed", merged: false, merged_at: null, mergeable: null, mergeable_state: "unknown" }));
+    if (path.includes("/check-runs")) return schema.parse({ check_runs: [] });
+    if (path.includes("/statuses")) return schema.parse([]);
+    if (path.includes("/reviews")) return schema.parse([]);
+    if (path.includes("/rules/branches/")) return schema.parse([]);
+    if (path.endsWith("/protection")) throw new GithubApiError("GitHub GET protection: HTTP 404", 404);
+    throw new Error("Unexpected path " + path);
+  });
+  const done = await github.mergeStatus("o/r", 7);
+  assert.equal(done.prState, "merged");
+  assert.equal(done.readiness, "merged");
+  merged = false;
+  const closed = await github.mergeStatus("o/r", 7);
+  assert.equal(closed.prState, "closed");
+  assert.equal(closed.readiness, "closed");
+  assert.equal(closed.mergeability.computing, false);
 });
