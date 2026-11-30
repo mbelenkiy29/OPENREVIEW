@@ -1,6 +1,18 @@
 # Linear requirements context
 
-OpenReview uses Linear's native OAuth and GraphQL APIs with **read** scope and S256 PKCE. No Linear SDK or write permission is required. Workspace owners/admins connect and configure access in **Integrations**; members and viewers cannot change connections or retrieve the resource inventory.
+OpenReview uses Linear's native OAuth and GraphQL APIs with **read** scope and S256 PKCE. No Linear SDK or write permission is required for requirements context. Workspace owners/admins connect and configure access in **Integrations**; members and viewers cannot change connections or retrieve the resource inventory.
+
+## Filing issues from findings (optional, off by default)
+
+This is separate from the read-only OAuth connection. It does not use `LINEAR_CLIENT_ID` or the Integrations page. To let **Create issue** and `@openreview create issue in linear` open a Linear issue from a finding, set all three on the Convex backend:
+
+- `LINEAR_ISSUE_FILING=true`
+- `LINEAR_API_KEY` — a Linear personal API key with permission to create issues in the team
+- `LINEAR_ISSUE_TEAM_ID` — the team's UUID
+
+On a Convex deployment that hosts more than one OpenReview workspace, also set `LINEAR_ISSUE_ORGANIZATION_IDS` to a comma-separated list of OpenReview organization ids that may file into that Linear team. Without it, every workspace on the deployment can file. An allowlist with no valid ids files for none.
+
+Until `LINEAR_ISSUE_FILING` is exactly `true` and the key and team id are set, Linear is not offered and GitHub remains the only create target. The API key never appears in the customer UI. GitHub issue filing does not need these settings. OpenReview looks up an existing Linear issue by a hidden fingerprint marker before creating, so a timeout does not open a second ticket.
 
 ## Setup
 

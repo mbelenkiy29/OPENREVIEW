@@ -652,6 +652,14 @@ export default defineSchema({
     status: v.string(),
     createdAt: v.number(),
     updatedAt: v.number(),
+    // Tracked GitHub or Linear issue opened from this finding (one per finding). url is set once
+    // the provider accepts the create; pending rows have provider+createdAt only.
+    filedIssue: v.optional(v.object({
+      provider: v.union(v.literal("github"), v.literal("linear")),
+      url: v.optional(v.string()),
+      identifier: v.optional(v.string()),
+      createdAt: v.number(),
+    })),
   })
     .index("by_org", ["organizationId"])
     .index("by_review", ["reviewId"])

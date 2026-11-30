@@ -768,6 +768,17 @@ export async function openFixPullRequest(_previous:{requestId?:string;error?:str
  try{const {token}=await current();return {requestId:await backend().mutation(api.fixPullRequests.start,{token,findingId:text(form,"findingId") as Id<"findings">})};}
  catch(error){return {error:error instanceof Error?error.message.replace(/^.*Uncaught Error: /s,"").split("\n")[0].slice(0,300):"Could not start the fix"};}
 }
+export async function createFindingIssue(_previous:{url?:string;identifier?:string;provider?: "github"|"linear";error?:string},form:FormData):Promise<{url?:string;identifier?:string;provider?: "github"|"linear";error?:string}> {
+ try{
+  const {token}=await current();
+  const target=z.enum(["github","linear"]).parse(text(form,"target")||"github");
+  const result=await backend().action(api.findingIssueJobs.create,{token,findingId:text(form,"findingId") as Id<"findings">,target});
+  if("skipped" in result)return {error:result.skipped};
+  revalidatePath("/dashboard","layout");
+  return {url:result.url,identifier:result.identifier,provider:result.provider};
+ }
+ catch(error){return {error:error instanceof Error?error.message.replace(/^.*Uncaught Error: /s,"").split("\n")[0].slice(0,300):"Could not open an issue"};}
+}
 export async function reviewAgain(form:FormData) {
  const {token}=await current();const review=await backend().query(api.reviews.detail,{token,reviewId:text(form,"reviewId") as Id<"reviews">});
  if(review.review.nativeP4&&review.review.status==="failed"&&review.review.resultStorageId&&text(form,"fresh")!=="true"){await backend().mutation(api.p4Reviews.retryPublication,{token,reviewId:review.review._id});revalidatePath("/dashboard","layout");redirect("/dashboard/pulls/"+review.review._id);}

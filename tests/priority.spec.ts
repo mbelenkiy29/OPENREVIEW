@@ -35,7 +35,7 @@ test('review detail (REST API and MCP) adds priority, tags and outsideDiff witho
  // and every previous field keeps its value and type.
  const previous=z.object({_id:z.string(),title:z.string(),description:z.string(),severity:z.enum(['critical','high','medium','low']),confidence:z.number(),category:z.string(),filePath:z.string(),startLine:z.number(),endLine:z.number(),evidence:z.array(z.object({filePath:z.string(),startLine:z.number(),quote:z.string()})),impact:z.string(),suggestedFix:z.string(),agent:z.string(),symbol:z.string(),fingerprint:z.string(),commitSha:z.string(),currentStatus:z.string(),canFix:z.boolean()});
  for(const f of detail.findings){
-  const {priority,tags,outsideDiff,...rest}=f;void priority;void tags;void outsideDiff;
+  const {priority,tags,outsideDiff,filedIssue,...rest}=f;void priority;void tags;void outsideDiff;void filedIssue;
   expect(previous.passthrough().safeParse(rest).success).toBe(true);
   const saved=findings.find(s=>s.fingerprint===f.fingerprint)!;
   expect(f.severity).toBe(saved.severity);expect(f.category).toBe(saved.category);

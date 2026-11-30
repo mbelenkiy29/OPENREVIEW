@@ -55,6 +55,7 @@ Reference: https://vercel.com/docs/deployment-protection
   - `EMBEDDING_*`
   - `SCM_ALLOWED_HOSTS`
   - `LINEAR_CLIENT_ID`, `ATLASSIAN_CLIENT_ID`, `ATLASSIAN_CLIENT_SECRET`
+  - Optional Linear issue filing from findings: `LINEAR_ISSUE_FILING`, `LINEAR_API_KEY`, `LINEAR_ISSUE_TEAM_ID`, `LINEAR_ISSUE_ORGANIZATION_IDS` (Convex only; off unless `LINEAR_ISSUE_FILING=true`)
   - `ORIGIN_*`, `BITBUCKET_FORGE_*`
 
 Compare against [.env.example](../.env.example). Every name in it is documented there.
